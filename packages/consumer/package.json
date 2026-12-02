@@ -1,0 +1,16 @@
+{
+  "name": "@myrest/consumer",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p . && node --test dist/consumer.test.js",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@myrest/db": "*",
+    "pg": "^8.13.1"
+  }
+}

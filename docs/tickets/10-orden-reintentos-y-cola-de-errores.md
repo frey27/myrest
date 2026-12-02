@@ -12,9 +12,9 @@ Los eventos de una misma entidad (por ejemplo, un pedido) se procesan en orden; 
 ready-for-agent
 
 ## Criterios de aceptación
-- [ ] Eventos desordenados de una misma entidad se procesan en el orden correcto
-- [ ] Un receptor que siempre falla termina en la cola de errores con alerta, tras los reintentos configurados (con espera creciente)
-- [ ] Un evento atascado de una entidad no bloquea el procesamiento de eventos de otras entidades
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Eventos desordenados de una misma entidad se procesan en el orden correcto
+- [x] Un receptor que siempre falla termina en la cola de errores con alerta, tras los reintentos configurados (con espera creciente) — "alerta" es la fila en `cola_errores`; la alerta real sobre su antigüedad se configura en Cloud Monitoring con el ticket 05
+- [x] Un evento atascado de una entidad no bloquea el procesamiento de eventos de otras entidades
+- [x] Pruebas escritas desde estos criterios
+- [ ] CI en verde (falta confirmar la corrida tras este push)
+- [x] Nota de traspaso escrita

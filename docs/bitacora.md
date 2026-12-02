@@ -49,6 +49,12 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - Qué se construyó: `packages/idempotency`: tabla `eventos_procesados` (clave `consumidor` + `id_evento`) y `consumeOnce()`, el ayudante compartido que todo receptor usa para no duplicar efectos. Mismo patrón de atomicidad que el outbox: el registro de "procesado" y el efecto de negocio van en la transacción de quien llama.
 - Errores/bugs encontrados: ninguno — las 3 pruebas pasaron a la primera, sin ningún ajuste. Es el primer ticket de la etapa sin un bug real que corregir.
 
+### Ticket 10 — Orden por entidad, reintentos y cola de errores (2026-12-02)
+- Qué se construyó: `packages/consumer`: orden por `id_entidad` (ordenando por `ocurrido_en`, entidades en paralelo entre sí), reintentos con backoff exponencial, y `cola_errores` al agotarlos.
+- Errores/bugs encontrados:
+  - **Decisión importante, no bug**: probé si el emulador de Pub/Sub soporta `enableMessageOrdering`, `retryPolicy` y `deadLetterPolicy` nativos antes de construir nada propio — los acepta sin error pero los ignora en silencio (`getMetadata()` los devuelve vacíos). Por eso esta capa se construyó en código propio, verificable, en vez de depender de una función de la plataforma que no se puede comprobar localmente.
+  - Limitación real de TypeScript: una variable `let` reasignada dentro de un closure async no se angosta (narrow) en el ámbito exterior después de un `await`, incluso con el tipo anotado correctamente — da "Property does not exist on type 'never'" al intentar leerla. Se evitó usando un arreglo con `push` en vez de reasignar.
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
