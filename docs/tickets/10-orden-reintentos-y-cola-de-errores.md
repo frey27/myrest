@@ -16,5 +16,5 @@ ready-for-agent
 - [x] Un receptor que siempre falla termina en la cola de errores con alerta, tras los reintentos configurados (con espera creciente) — "alerta" es la fila en `cola_errores`; la alerta real sobre su antigüedad se configura en Cloud Monitoring con el ticket 05
 - [x] Un evento atascado de una entidad no bloquea el procesamiento de eventos de otras entidades
 - [x] Pruebas escritas desde estos criterios
-- [ ] CI en verde (falta confirmar la corrida tras este push)
+- [x] CI en verde (https://github.com/frey27/myrest/actions/runs/46803540938 — en el primer intento rompió el build por orden de compilación entre paquetes; corregido con project references, ver nota de traspaso)
 - [x] Nota de traspaso escrita
