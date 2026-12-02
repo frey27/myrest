@@ -16,5 +16,5 @@ ready-for-agent
 - [x] El evento se marca "publicado" solo después de recibir confirmación de Pub/Sub, nunca antes de enviarlo
 - [x] Si Pub/Sub está caído o se corta la publicación, el evento queda pendiente y se publica al recuperarse, sin intervención manual
 - [x] Pruebas escritas desde estos criterios
-- [ ] CI en verde (falta confirmar la corrida tras este push)
+- [x] CI en verde (https://github.com/frey27/myrest/actions/runs/46801354480)
 - [x] Nota de traspaso escrita
