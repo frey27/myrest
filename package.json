@@ -8,7 +8,8 @@
   },
   "workspaces": [
     "apps/*",
-    "modules/*"
+    "modules/*",
+    "tests/*"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
@@ -16,9 +17,11 @@
     "test": "npm run test --workspaces --if-present"
   },
   "devDependencies": {
-    "typescript": "^5.7.2",
     "@types/node": "^22.10.1",
     "eslint": "^9.16.0",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-import": "^2.32.0",
+    "typescript": "^5.7.2",
     "typescript-eslint": "^8.17.0"
   }
 }

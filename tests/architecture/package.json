@@ -1,0 +1,15 @@
+{
+  "name": "@myrest/tests-architecture",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p . && node --test dist/boundaries.test.js",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "eslint": "^9.16.0",
+    "typescript": "^5.7.2"
+  }
+}
