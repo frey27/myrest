@@ -16,5 +16,5 @@ ready-for-agent
 - [x] El registro de "ya procesado" y el efecto de negocio se guardan en la misma transacción cuando comparten base de datos
 - [x] Todo receptor nuevo usa este ayudante, no implementa su propia deduplicación (`consumeOnce` de `@myrest/idempotency`)
 - [x] Pruebas escritas desde estos criterios
-- [ ] CI en verde (falta confirmar la corrida tras este push)
+- [x] CI en verde (https://github.com/frey27/myrest/actions/runs/46801953599)
 - [x] Nota de traspaso escrita
