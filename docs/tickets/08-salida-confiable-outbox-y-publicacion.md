@@ -1,0 +1,20 @@
+# 08 — Salida confiable (outbox) y publicación
+
+Etapa: 0 · Épica: E1-02
+
+## Qué construir
+El evento se guarda en la misma transacción que el cambio de negocio (outbox); un trabajador lo publica en Pub/Sub y lo marca como enviado solo tras la confirmación del broker.
+
+## Bloqueado por
+- 07
+
+## Estado
+ready-for-agent
+
+## Criterios de aceptación
+- [ ] Si la transacción de negocio falla, no queda evento en el outbox
+- [ ] El evento se marca "publicado" solo después de recibir confirmación de Pub/Sub, nunca antes de enviarlo
+- [ ] Si Pub/Sub está caído o se corta la publicación, el evento queda pendiente y se publica al recuperarse, sin intervención manual
+- [ ] Pruebas escritas desde estos criterios
+- [ ] CI en verde
+- [ ] Nota de traspaso escrita

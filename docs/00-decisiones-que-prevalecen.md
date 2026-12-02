@@ -1,0 +1,40 @@
+# Decisiones que prevalecen y erratas
+
+Este archivo manda sobre `docs/referencia/*` (exportados de documentos anteriores). Donde difieran, gana esto.
+
+## Contexto
+- Autor: Frey Enciso, proyecto personal, español. Cliente piloto: pollería familiar "Las Nieves".
+- **Piloto = UNA sede** (no tres como dicen los docs viejos). ~350 pedidos/día (diseño hasta 500), delivery 30–40 %. Estaciones: horno, cocina, despacho (3 tablets).
+- Modelo comercial: **suscripción mensual fija; nunca comisión por ventas.** Soporte virtual. Política de protección de datos ya redactada.
+- Pago del desarrollo y precios: asunto del autor; no tocar.
+
+## Erratas frente a los documentos de referencia
+| Tema | Dice el doc viejo | Vale ahora |
+|---|---|---|
+| Caché/infra | Memorystore (Redis), Cloud Armor | **No** en el MVP. Límites de tasa en la API; sesiones PIN en Postgres/memoria; fan-out por Pub/Sub. Reevaluar si hay carga real. |
+| SUNAT | Emisión automática al cerrar | **Se guarda como pendiente** y se notifica al dueño con el tiempo restante del plazo; el dueño aprueba el envío (su contador decide). Nubefact falla → reintentos tras aprobación. |
+| Responsables | Algunos eventos sin actor | **Todo evento registra usuario responsable**: cocina, horno, caja, salón/mozo, delivery. |
+| Delivery | Asignación sin métricas | **Asignación de motorizado y métricas básicas dentro del MVP.** Rastreo en tiempo real: fuera. |
+| Métricas básicas | Resumen diario simple | Tiempos de atención individual y total, productos más vendidos, estrellas. Datos de clientes solo con consentimiento. |
+| WhatsApp | v2 con IA | Sigue en v2. Diseño preferido: el bot envía un enlace, el cliente pide en la web propia y vuelve a WhatsApp con el mensaje del pedido. Flow ya existe pero no se usa tal cual. |
+| Web de pedidos propia | — | v1.5, con pasarela de compra. Es superficie pública: requiere protección (límites, captcha, validación). |
+| Sedes | 3 sedes | 1 sede en piloto; el modelo multi-sede se mantiene. |
+| Nube | ≈US$100/mes | Estimación previa ≈US$91 (~S/315) con Memorystore/Armor; será menor sin ellos (recalcular). Crédito Google US$300 por 90 días cubre el piloto. |
+
+## Reglas de negocio confirmadas
+- Cobro: efectivo, tarjeta (POS externo), Yape/Plin y transferencia (quedan "por confirmar" en bandeja compartida con alerta de sonido y visual), combinados permitidos.
+- Comprobante obligatorio con documento > S/ 700. IGV MYPE: 10,5 % en 2026, 12 % en 2027, 18 % desde 2028 (tasa por fecha y por restaurante).
+- Acciones con PIN del encargado: cancelar con pedido en cocina, editar en preparación, forzar agotado, descuentos manuales, devoluciones, anular comprobante.
+- Impresión: cada cliente usa su ticketera (58/80 mm, ESC/POS); el costo es papel. Ancho por defecto 80 mm.
+- Sin modo sin conexión en el MVP (aceptado). La pantalla de caja guarda y reintenta al volver la conexión cuando es posible.
+
+## Pendientes (no inventar; preguntar al autor)
+- Ancho de ticket e impresora real (baja prioridad).
+- Precio real de la gaseosa 1,5 L (referencia S/ 11).
+- ¿"Pollo sin papa S/ 50" es el pollo entero sin papas? (sin confirmar).
+- Dónde se aloja el modelo de IA de la tesis y su costo por conversación.
+- Si el número actual de la pollería puede seguir en la app WhatsApp Business conectado a la API.
+- Cobrar al ordenar o al final (parámetro por sede; sugerido: salón al final, llevar al ordenar).
+
+## Hoja de ruta
+MVP → v1 (ajustes del piloto) → v1.5 (cuenta del dueño, asignación sugerida, pasarela, tableros, web de pedidos propia) → v2 (API de pedidos, WhatsApp + IA, rutas, compras a proveedores) → después (inventario con recetas, QR).
