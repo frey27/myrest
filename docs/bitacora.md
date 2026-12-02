@@ -1,0 +1,44 @@
+# Bitácora de cambios — MyRest
+
+Registro cronológico de qué se construyó y qué errores reales se encontraron (y cómo se corrigieron) en cada ticket. El detalle completo de decisiones y pendientes de cada uno está en `docs/traspasos/NN-slug.md`; esta bitácora es el resumen pensado para que los revisores (`.claude/agents/`, `/review-stage`) sepan rápido dónde mirar y qué ya se probó romper a propósito.
+
+## Etapa 0 — Base
+
+### Ticket 01 — Monorepo y estructura de módulos (2026-12-01)
+- Qué se construyó: monorepo con npm workspaces; 4 apps (`api`, `realtime`, `worker`, `web`) y 11 módulos de negocio, cada uno con TypeScript, una prueba de ejemplo y `build`/`lint`/`test` en verde.
+- Errores/bugs encontrados: ninguno. Riesgo anotado: esta máquina tiene Node 24, no la versión 26 LTS fijada en `CLAUDE.md` (`engines` queda como advertencia, no bloqueante).
+
+### Ticket 02 — Prueba automática de arquitectura (2026-12-01)
+- Qué se construyó: regla de ESLint (`import/no-restricted-paths`, zonas calculadas leyendo `apps/`/`modules/` en disco) que rompe el lint si un paquete importa el `src` de otro; detección de dependencias circulares con un recorrido propio sobre el AST de TypeScript, en `tests/architecture`.
+- Errores/bugs encontrados:
+  - `eslint.config.js` escaneaba `apps/`/`modules/` con rutas relativas al **cwd del proceso**, no a la ubicación del archivo de configuración — rompía la regla al invocar ESLint desde otro directorio (p. ej. desde una prueba). Corregido anclando todo a `import.meta.url`.
+  - **`import/no-cycle` (de `eslint-plugin-import`) nunca detectó nada**, en silencio, con la convención de imports del proyecto (`.js` en el specifier apuntando a un archivo `.ts`, estilo NodeNext). Se reemplazó por una función propia de ~20 líneas sobre el compilador de TypeScript.
+  - `node --test <directorio>` falló de forma intermitente con `MODULE_NOT_FOUND` en esta máquina (Windows + Git Bash + Node 24.16.0) al pasarle un directorio explícito; nunca se encontró la causa raíz exacta. Se evadió apuntando al archivo compilado exacto (`node --test dist/boundaries.test.js`).
+
+### Ticket 03 — Base de datos, migraciones y aislamiento por sede (2026-12-01)
+- Qué se construyó: `packages/db` (núcleo compartido): pool de Postgres, `withSede()` (contexto de sede por transacción vía `set_config(..., is_local=true)`, equivalente seguro de `SET LOCAL`) y un runner de migraciones por módulo. Roles separados (`myrest_app` sin `BYPASSRLS`, `myrest_migrator` con `BYPASSRLS`), probados contra Postgres 18 real en un contenedor efímero que la propia prueba levanta y apaga.
+- Errores/bugs encontrados:
+  - Postgres 15+ ya no da `CREATE` en el esquema `public` a `PUBLIC` por defecto — el runner de migraciones no podía crear su tabla `_migrations` hasta agregar el `GRANT` explícito.
+  - **`current_setting('app.sede_id', true)` devuelve cadena vacía (`''`), no `NULL`, una vez que esa variable personalizada se usó alguna vez en la conexión** — castear `''` a `uuid` lanzaba error en vez de simplemente no igualar ninguna fila. Corregido con `NULLIF(current_setting(...), '')::uuid` en la política RLS. Este fue el bug más sutil de la etapa: sin la prueba específica de "sin sede_id fijado", habría pasado desapercibido.
+
+### Ticket 04 — Integración continua (2026-12-01)
+- Qué se construyó: pipeline de GitHub Actions (`build`, `lint`, `test` con servicio de Postgres, `npm audit --audit-level=high`). Corrida real confirmada en verde.
+- Errores/bugs encontrados: ninguno. Decisión registrada: no se abrió un PR de prueba para demostrar el bloqueo por fallo (publicaría contenido descartable en el repo); se verificó localmente rompiendo una prueba real a propósito.
+
+### Ticket 06 — Entorno local de desarrollo (2026-12-02)
+- Qué se construyó: `docker-compose.yml` (Postgres 18 + emulador de Pub/Sub) y `npm run dev:up`/`dev:down` como comando único.
+- Errores/bugs encontrados:
+  - **La imagen `postgres:18-alpine` cambió su convención de volumen**: espera el mount en `/var/lib/postgresql`, no en `/var/lib/postgresql/data` como las imágenes anteriores — el contenedor no arrancaba con el mount viejo.
+  - **`packages/db/sql/bootstrap.sql` tenía el nombre de la base escrito a mano** (`GRANT CREATE ON DATABASE myrest_test`, puesto en el ticket 03). Al reusarlo contra `myrest_dev` (este ticket) falló con "database myrest_test does not exist". Corregido con `current_database()` dentro de un `DO $$ ... EXECUTE format(...) $$`, independiente del nombre de la base.
+
+### Ticket 07 — Sobre común de eventos y esquemas tipados (2026-12-02)
+- Qué se construyó: `packages/events`: `envelopeBase` (zod) con los 7 campos del sobre, y `defineEvent()` para declarar cada tipo de evento con su propio esquema de `contenido` y un ejemplo que se valida al declararse. Doble prueba: de tipos (`@ts-expect-error`) y en runtime (zod).
+- Errores/bugs encontrados:
+  - **zod 3.x (la versión que se instaló primero) tiene una vulnerabilidad alta real** (agotamiento de memoria, GHSA-mrhx-c7xc-m3w5) — la detectó `npm audit` de inmediato tras instalar. Se subió a zod 4.6.7+ (parchada) antes de escribir ninguna lógica.
+  - **zod v4 valida UUID de forma más estricta que v3** (exige los bits de versión/variante reales del RFC). Los UUID de prueba tipo `1111...1111` que funcionaban conceptualmente ya no pasaban la validación; se corrigieron a UUIDs con nibbles válidos (`1111...4111-8111...`).
+  - Un `@ts-expect-error` quedó en la línea equivocada respecto a dónde TypeScript realmente reporta el error en una llamada con inferencia de tipos genérica — daba "directiva sin usar" y el error real sin capturar, a la vez. Se resolvió evitando la inferencia genérica ahí: una anotación de tipo directa en vez de pasar el objeto inline a la función genérica.
+
+## Pendientes conocidos que los revisores deberían mirar con atención
+- La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
+- "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
+- El rol `myrest_worker` (ticket 08) tiene una política RLS permisiva (`USING (true)`) sobre la tabla de outbox — es la única tabla donde ese rol tiene acceso; si se le otorga acceso a una tabla nueva en el futuro, revisar que no hereda ese mismo permiso por accidente.
