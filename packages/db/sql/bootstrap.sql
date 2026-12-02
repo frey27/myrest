@@ -9,6 +9,12 @@ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'myrest_app') THEN
     CREATE ROLE myrest_app LOGIN PASSWORD 'myrest_app_local' NOBYPASSRLS;
   END IF;
+  -- El trabajador en segundo plano (ticket 08: publica el outbox) no tiene
+  -- BYPASSRLS; su acceso cruzado-de-sede se da por políticas explícitas
+  -- tabla por tabla, nunca por saltarse RLS en general.
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'myrest_worker') THEN
+    CREATE ROLE myrest_worker LOGIN PASSWORD 'myrest_worker_local' NOBYPASSRLS;
+  END IF;
 END
 $$;
 

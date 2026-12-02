@@ -12,9 +12,9 @@ El evento se guarda en la misma transacción que el cambio de negocio (outbox); 
 ready-for-agent
 
 ## Criterios de aceptación
-- [ ] Si la transacción de negocio falla, no queda evento en el outbox
-- [ ] El evento se marca "publicado" solo después de recibir confirmación de Pub/Sub, nunca antes de enviarlo
-- [ ] Si Pub/Sub está caído o se corta la publicación, el evento queda pendiente y se publica al recuperarse, sin intervención manual
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Si la transacción de negocio falla, no queda evento en el outbox
+- [x] El evento se marca "publicado" solo después de recibir confirmación de Pub/Sub, nunca antes de enviarlo
+- [x] Si Pub/Sub está caído o se corta la publicación, el evento queda pendiente y se publica al recuperarse, sin intervención manual
+- [x] Pruebas escritas desde estos criterios
+- [ ] CI en verde (falta confirmar la corrida tras este push)
+- [x] Nota de traspaso escrita

@@ -38,6 +38,13 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
   - **zod v4 valida UUID de forma más estricta que v3** (exige los bits de versión/variante reales del RFC). Los UUID de prueba tipo `1111...1111` que funcionaban conceptualmente ya no pasaban la validación; se corrigieron a UUIDs con nibbles válidos (`1111...4111-8111...`).
   - Un `@ts-expect-error` quedó en la línea equivocada respecto a dónde TypeScript realmente reporta el error en una llamada con inferencia de tipos genérica — daba "directiva sin usar" y el error real sin capturar, a la vez. Se resolvió evitando la inferencia genérica ahí: una anotación de tipo directa en vez de pasar el objeto inline a la función genérica.
 
+### Ticket 08 — Salida confiable (outbox) y publicación (2026-12-02)
+- Qué se construyó: `packages/outbox`: `appendToOutbox()` (dentro de la misma transacción del cambio de negocio) y `publishPending()` (publica a Pub/Sub real y marca `publicado_en` solo tras confirmar, por evento, en su propia transacción). Rol nuevo `myrest_worker` sin `BYPASSRLS`, con una política RLS explícita solo sobre `outbox_eventos`. Probado contra Postgres 18 y el emulador de Pub/Sub, ambos reales y autogestionados por la prueba.
+- Errores/bugs encontrados:
+  - Bug de aislamiento entre pruebas (no de producción): `publishPending` publica todo lo pendiente, así que un evento sin publicar de una prueba anterior se cuela en el tópico de la siguiente. La prueba esperaba "el primer mensaje que llega" y a veces recibía el de otra prueba; se corrigió esperando el id exacto y confirmando (`ack`) lo demás de paso.
+  - `@google-cloud/pubsub` v4 arrastraba una cadena de dependencias con 6 vulnerabilidades moderadas (`uuid` con bounds check faltante); se subió a v6, que las resuelve, y de paso cambió la API (`Subscription.pull()`/`.ack()` ya no existen) — se adaptó a la API de eventos (`subscription.on('message', ...)`).
+  - Para que `@myrest/outbox` tipara contra `@myrest/db` entre paquetes hubo que activar `declaration: true` en `tsconfig.base.json` (estaba en `false` desde el ticket 01, sin que hiciera falta hasta que un paquete necesitó los tipos de otro).
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
