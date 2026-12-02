@@ -16,5 +16,5 @@ ready-for-agent
 - [x] Un evento sin un campo del sobre no compila (prueba de tipos con `@ts-expect-error`) ni valida (zod, en runtime)
 - [x] Cambiar el contenido de un evento exige una versión nueva; queda documentado cómo conviven versiones antigua y nueva (comentario en `defineEvent.ts` + prueba con dos versiones reales)
 - [x] Pruebas escritas desde estos criterios
-- [ ] CI en verde (falta confirmar una corrida real tras este commit; el pipeline ya cubre build/lint/test/audit)
+- [x] CI en verde (https://github.com/frey27/myrest/actions/runs/46798088559)
 - [x] Nota de traspaso escrita
