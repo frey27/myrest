@@ -9,6 +9,7 @@
   "workspaces": [
     "apps/*",
     "modules/*",
+    "packages/*",
     "tests/*"
   ],
   "scripts": {

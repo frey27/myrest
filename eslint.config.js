@@ -17,14 +17,27 @@ function listPackageNames(base) {
     .map((entry) => `${base}/${entry.name}`);
 }
 
-const packageDirs = [...listPackageNames('apps'), ...listPackageNames('modules')];
+const businessDirs = [...listPackageNames('apps'), ...listPackageNames('modules')];
+const coreDirs = listPackageNames('packages');
 
-// Cada paquete solo puede importar su propio src; cruzar hacia el src de
-// cualquier otro paquete rompe el build (regla 2 de docs/referencia/02-arquitectura.md).
-const boundaryZones = packageDirs.map((dir) => ({
+// Entre apps/módulos de negocio: cada uno solo puede importar su propio src;
+// cruzar hacia el src de cualquier otro rompe el build (regla 2 de
+// docs/referencia/02-arquitectura.md).
+const businessZones = businessDirs.map((dir) => ({
   target: `./${dir}/src`,
-  from: packageDirs.filter((other) => other !== dir).map((other) => `./${other}/src`),
+  from: businessDirs.filter((other) => other !== dir).map((other) => `./${other}/src`),
 }));
+
+// El núcleo compartido (packages/*) no depende de código de negocio —la
+// relación es de un solo sentido: los módulos importan el núcleo, nunca al
+// revés (sección 12 de docs/referencia/02-arquitectura.md: "Núcleo
+// compartido ... Puede depender de: Nada de negocio").
+const coreZones = coreDirs.map((dir) => ({
+  target: `./${dir}/src`,
+  from: businessDirs.map((other) => `./${other}/src`),
+}));
+
+const boundaryZones = [...businessZones, ...coreZones];
 
 export default tseslint.config(
   {
