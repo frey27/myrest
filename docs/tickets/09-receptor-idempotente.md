@@ -12,9 +12,9 @@ Un ayudante compartido que registra los `id_evento` ya procesados por cada consu
 ready-for-agent
 
 ## Criterios de aceptación
-- [ ] Entregar el mismo evento diez veces a un consumidor deja el mismo estado final que entregarlo una vez
-- [ ] El registro de "ya procesado" y el efecto de negocio se guardan en la misma transacción cuando comparten base de datos
-- [ ] Todo receptor nuevo usa este ayudante, no implementa su propia deduplicación
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Entregar el mismo evento diez veces a un consumidor deja el mismo estado final que entregarlo una vez
+- [x] El registro de "ya procesado" y el efecto de negocio se guardan en la misma transacción cuando comparten base de datos
+- [x] Todo receptor nuevo usa este ayudante, no implementa su propia deduplicación (`consumeOnce` de `@myrest/idempotency`)
+- [x] Pruebas escritas desde estos criterios
+- [ ] CI en verde (falta confirmar la corrida tras este push)
+- [x] Nota de traspaso escrita

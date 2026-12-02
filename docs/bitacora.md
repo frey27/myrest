@@ -45,6 +45,10 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
   - `@google-cloud/pubsub` v4 arrastraba una cadena de dependencias con 6 vulnerabilidades moderadas (`uuid` con bounds check faltante); se subió a v6, que las resuelve, y de paso cambió la API (`Subscription.pull()`/`.ack()` ya no existen) — se adaptó a la API de eventos (`subscription.on('message', ...)`).
   - Para que `@myrest/outbox` tipara contra `@myrest/db` entre paquetes hubo que activar `declaration: true` en `tsconfig.base.json` (estaba en `false` desde el ticket 01, sin que hiciera falta hasta que un paquete necesitó los tipos de otro).
 
+### Ticket 09 — Receptor idempotente (2026-12-02)
+- Qué se construyó: `packages/idempotency`: tabla `eventos_procesados` (clave `consumidor` + `id_evento`) y `consumeOnce()`, el ayudante compartido que todo receptor usa para no duplicar efectos. Mismo patrón de atomicidad que el outbox: el registro de "procesado" y el efecto de negocio van en la transacción de quien llama.
+- Errores/bugs encontrados: ninguno — las 3 pruebas pasaron a la primera, sin ningún ajuste. Es el primer ticket de la etapa sin un bug real que corregir.
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
