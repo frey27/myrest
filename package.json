@@ -13,7 +13,7 @@
     "tests/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "tsc -b",
     "lint": "eslint .",
     "test": "npm run test --workspaces --if-present",
     "dev:up": "docker compose up -d --wait && npm run build --workspace=@myrest/db && node scripts/dev-seed.mjs",

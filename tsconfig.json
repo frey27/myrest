@@ -1,0 +1,26 @@
+{
+  "files": [],
+  "references": [
+    { "path": "apps/api" },
+    { "path": "apps/realtime" },
+    { "path": "apps/web" },
+    { "path": "apps/worker" },
+    { "path": "modules/analitica" },
+    { "path": "modules/carta" },
+    { "path": "modules/cocina" },
+    { "path": "modules/crm" },
+    { "path": "modules/delivery" },
+    { "path": "modules/facturacion" },
+    { "path": "modules/identidad" },
+    { "path": "modules/impresion" },
+    { "path": "modules/pagos" },
+    { "path": "modules/pedidos" },
+    { "path": "modules/reclamos" },
+    { "path": "packages/db" },
+    { "path": "packages/events" },
+    { "path": "packages/idempotency" },
+    { "path": "packages/outbox" },
+    { "path": "packages/consumer" },
+    { "path": "tests/architecture" }
+  ]
+}
