@@ -12,7 +12,13 @@ BEGIN
 END
 $$;
 
-GRANT CREATE ON DATABASE myrest_test TO myrest_migrator;
+-- El nombre de la base cambia entre entornos (base de prueba, base de
+-- desarrollo); se toma de current_database(), nunca escrito a mano.
+DO $$
+BEGIN
+  EXECUTE format('GRANT CREATE ON DATABASE %I TO myrest_migrator', current_database());
+END
+$$;
 -- Postgres 15+ ya no da CREATE en el esquema "public" a PUBLIC por defecto;
 -- el runner de migraciones guarda ahí su tabla de control (_migrations).
 GRANT CREATE ON SCHEMA public TO myrest_migrator;

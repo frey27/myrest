@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: myrest_dev
+    # 5433, no 5432: el puerto estándar ya lo usa otro proyecto en esta máquina.
+    ports:
+      - '5433:5432'
+    # Postgres 18 monta en /var/lib/postgresql (no .../data como antes).
+    volumes:
+      - myrest-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/cloud-sdk:emulators
+    command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085 --project=myrest-local
+    ports:
+      - '8085:8085'
+
+volumes:
+  myrest-postgres-data:

@@ -15,7 +15,9 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "dev:up": "docker compose up -d --wait && npm run build --workspace=@myrest/db && node scripts/dev-seed.mjs",
+    "dev:down": "docker compose down"
   },
   "devDependencies": {
     "@types/node": "^22.10.1",

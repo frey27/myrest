@@ -1,0 +1,16 @@
+# Nota de traspaso — ticket 06
+
+- Qué se hizo (1–3 líneas): `docker-compose.yml` con Postgres 18 y el emulador de Pub/Sub, y `npm run dev:up` como comando único que levanta ambos, compila `packages/db`, aplica migraciones y siembra dos sedes de ejemplo. `npm run dev:down` lo apaga. Verificado dos veces desde cero (`docker compose down -v`) con éxito, y las pruebas reales de `packages/db` corren contra este mismo entorno.
+- Archivos y módulos tocados: `docker-compose.yml` (nuevo), `scripts/dev-seed.mjs` (nuevo), `package.json` raíz (`dev:up`/`dev:down`), `packages/db/package.json` (agregado `main` para poder importarlo como `@myrest/db` desde el script), `packages/db/sql/bootstrap.sql` (corrección, ver abajo).
+- Eventos nuevos o cambiados: ninguno.
+- Decisiones tomadas y por qué:
+  - **Puertos no estándar**: Postgres en `5433` (no 5432: ya lo usa otro proyecto tuyo — `pedidos-whatsapp-postgres-1` — corriendo en esta misma máquina). Pub/Sub en `8085` (el puerto por defecto del emulador, sin conflicto).
+  - **Emulador de Pub/Sub**: imagen oficial `gcr.io/google.com/cloudsdktool/cloud-sdk:emulators` con `gcloud beta emulators pubsub start`. Es pesada (~450 MB) pero es la oficial de Google; no hay todavía código que la consuma (eso llega con el núcleo de eventos del ticket 07), así que por ahora solo queda levantada y saludable.
+  - **Datos de ejemplo de "dos sedes"**: como la tabla real `sedes` de Identidad no existe aún (la crea el ticket 13), las dos sedes de ejemplo son filas de `smoke.items` (la tabla de prueba del patrón RLS del ticket 03) con UUIDs fijos y legibles (`1111...`, `2222...`) para que sean fáciles de usar a mano mientras se desarrolla. Cuando exista la tabla real, este script se actualiza para sembrarla a ella en vez de a `smoke.items`.
+  - **Bug real que encontré y corregí**: `packages/db/sql/bootstrap.sql` tenía `GRANT CREATE ON DATABASE myrest_test` con el nombre de la base escrito a mano. Al reusarlo contra `myrest_dev` (este ticket) falló con "database myrest_test does not exist". Lo cambié a `current_database()` dentro de un `DO $$ ... EXECUTE format(...) $$` para que funcione sin importar el nombre de la base. Esto también deja el bootstrap más correcto para el propio ticket 03 y para CI (ticket 04), que usan nombres de base distintos entre sí.
+  - El volumen de Postgres se monta en `/var/lib/postgresql` (no `/var/lib/postgresql/data`): la imagen `postgres:18-alpine` cambió esa convención; con el mount viejo el contenedor no arrancaba.
+- Pruebas: qué cubren y cómo correrlas: no hay una prueba de node:test para este ticket (ver el criterio marcado como verificación manual). Para repetir la verificación: `docker compose down -v && npm run dev:up` desde cero, luego `PGHOST=localhost PGPORT=5433 PGDATABASE=myrest_dev npm run test --workspace=@myrest/db`.
+- Pendiente o riesgos:
+  - El emulador de Pub/Sub queda levantado pero sin usar todavía — se conecta de verdad en el ticket 07 (núcleo de eventos).
+  - Si en el futuro cambia el nombre de la base de desarrollo o el de alguno de los roles, `scripts/dev-seed.mjs` tiene esos valores quemados (igual que el `rls.test.ts` del ticket 03); son credenciales de solo-local, no reales.
+- Siguiente ticket sugerido: 07 — Sobre común de eventos y esquemas tipados.
