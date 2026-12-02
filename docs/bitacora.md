@@ -56,6 +56,10 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
   - Limitación real de TypeScript: una variable `let` reasignada dentro de un closure async no se angosta (narrow) en el ámbito exterior después de un `await`, incluso con el tipo anotado correctamente — da "Property does not exist on type 'never'" al intentar leerla. Se evitó usando un arreglo con `push` en vez de reasignar.
   - **CI se rompió por primera vez en esta etapa** (commit del ticket 10): `npm run build` corría `--workspaces`, que compila en orden alfabético, no por dependencia. En un clon limpio, `consumer` se compiló antes que `db` y faltaron sus tipos; en esta máquina no se notó porque el `dist/` de tickets anteriores ya estaba en disco. Corregido con *project references* de TypeScript (`tsc -b`, `composite: true`, un `tsconfig.json` raíz que referencia los 21 paquetes en orden de dependencia) y verificado borrando todo `dist/` antes de reconstruir. Lección: verificar siempre desde una build limpia, no confiar en que el `dist/` de una sesión anterior siga ahí.
 
+### Ticket 11 — Registro de eventos (bitácora inmutable) (2026-12-02)
+- Qué se construyó: consultas por entidad, sede y fecha sobre `outbox_eventos` (la misma tabla del ticket 08, reusada como bitácora sin duplicar escrituras). Prueba dedicada de que `UPDATE`/`DELETE` del rol de aplicación fallan.
+- Errores/bugs encontrados: ninguno — reusa infraestructura ya construida y probada en el ticket 08.
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.

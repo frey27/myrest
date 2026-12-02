@@ -6,7 +6,7 @@
   "main": "./dist/index.js",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/outbox.test.js",
+    "test": "tsc -p . && node --test dist/outbox.test.js dist/bitacora.test.js",
     "lint": "eslint src"
   },
   "dependencies": {

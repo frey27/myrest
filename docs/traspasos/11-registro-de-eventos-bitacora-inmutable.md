@@ -1,0 +1,11 @@
+# Nota de traspaso — ticket 11
+
+- Qué se hizo (1–3 líneas): tres funciones de consulta (`consultarPorEntidad`, `consultarPorSede`, `consultarPorFecha`) sobre `outbox_eventos` — la misma tabla del ticket 08, reusada como bitácora, como pide la arquitectura ("los eventos también son el historial", sin duplicar escrituras. Dos pruebas nuevas: las tres consultas funcionan, y un intento de `UPDATE`/`DELETE` del rol de aplicación falla y no cambia nada.
+- Archivos y módulos tocados: `packages/outbox/src/consultas.ts` (nuevo), `packages/outbox/src/bitacora.test.ts` (nuevo), `packages/outbox/src/index.ts` (exporta las consultas), `packages/outbox/package.json` (el script `test` ahora corre los dos archivos de prueba).
+- Eventos nuevos o cambiados: ninguno.
+- Decisiones tomadas y por qué:
+  - **No se creó ninguna tabla nueva.** El ticket original (y la arquitectura, sección 4) es explícito: la bitácora es la tabla del outbox, no una copia. La inmutabilidad para el rol de aplicación (`GRANT INSERT` únicamente, sin `UPDATE`/`DELETE`) ya existía desde el ticket 08 — este ticket la confirma con una prueba dedicada y agrega las consultas que faltaban.
+  - Las consultas usan el pool de `myrest_worker` (el único rol con `SELECT` sobre `outbox_eventos`), no el de `myrest_app`: por diseño del ticket 08, la aplicación nunca lee su propio outbox directamente. Cuando exista un módulo real que necesite leer historial con aislamiento por sede (p. ej. Analítica), construirá su propia vista de lectura a partir de estos eventos — tal como ya anticipa la arquitectura ("Delivery y Analítica arman sus propias tablas de lectura a partir de eventos").
+- Pruebas: qué cubren y cómo correrlas: `packages/outbox/src/bitacora.test.ts` — consulta por entidad, por sede y por rango de fechas (confirmando que fechas fuera de rango no aparecen), y que `UPDATE`/`DELETE` del rol de aplicación fallan sin alterar la fila. `npm run test --workspace=@myrest/outbox` (ahora corre `outbox.test.js` y `bitacora.test.js`, 7 pruebas en total).
+- Pendiente o riesgos: ninguno nuevo. Este ticket, al reusar infraestructura ya construida y probada en el ticket 08, no encontró ningún bug.
+- Siguiente ticket sugerido: 12 — Pruebas de contrato base y filtro de datos personales.
