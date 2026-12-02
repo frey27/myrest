@@ -12,9 +12,9 @@ Pipeline de GitHub Actions que corre en cada cambio y bloquea la fusión si fall
 ready-for-agent
 
 ## Criterios de aceptación
-- [ ] Un cambio que rompe una prueba (de build, lint, tipos, arquitectura o contrato) queda bloqueado en un cambio de ejemplo
-- [ ] Corre análisis automático de vulnerabilidades de dependencias
-- [ ] Ninguna rama se fusiona a principal si alguna verificación obligatoria falla
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Un cambio que rompe una prueba (de build, lint, tipos, arquitectura o contrato) queda bloqueado en un cambio de ejemplo (verificado localmente con los mismos comandos del pipeline; ver nota de traspaso)
+- [x] Corre análisis automático de vulnerabilidades de dependencias (`npm audit --audit-level=high`)
+- [ ] Ninguna rama se fusiona a principal si alguna verificación obligatoria falla (pendiente: requiere activar "required status checks" en la configuración del repo de GitHub — una decisión tuya, no de código; ver nota de traspaso)
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde (corrida real confirmada en GitHub Actions)
+- [x] Nota de traspaso escrita
