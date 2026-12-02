@@ -16,5 +16,5 @@ ready-for-agent
 - [x] El rol de aplicación tiene `UPDATE` y `DELETE` denegados sobre la tabla de eventos a nivel de base de datos, no solo por convención de código (ya venía del ticket 08: solo `GRANT INSERT`)
 - [x] Un intento de modificar o borrar un evento guardado falla
 - [x] Pruebas escritas desde estos criterios
-- [ ] CI en verde (falta confirmar la corrida tras este push)
+- [x] CI en verde (https://github.com/frey27/myrest/actions/runs/46804174842)
 - [x] Nota de traspaso escrita
