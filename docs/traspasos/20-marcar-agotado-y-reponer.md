@@ -9,6 +9,15 @@
 - `eventos.ts`: `productoAgotado`/`productoRepuesto` con exactamente los campos del catálogo (`id_producto`, `marcado_por`, `hasta?`); `marcado_por` es el `id_usuario` del encargado (uuid), nunca un nombre, siguiendo la regla 6 de `CLAUDE.md`.
 - `productos.ts`: `estado` ahora es `EstadoProducto = 'activo' | 'oculto' | 'agotado'` (exportado); `ProductoDetalle` suma `horaReposicion`. `obtenerProducto` convierte la columna `timestamptz` (que `pg` devuelve como `Date`, no como string) a ISO con `.toISOString()`.
 
+## Hallazgos de seguridad y su arreglo
+La revisión automática sobre el commit encontró 3 hallazgos; 2 reales, corregidos:
+
+- **[Medio, corregido] `agotado` y `oculto` se confundían**: `marcarAgotado` escribía `WHERE estado <> 'agotado'`, así que también podía marcar como "agotado" un producto que un administrador había ocultado a propósito (`estado = 'oculto'`). Como `reponerProducto` siempre reactiva a `'activo'`, el flujo agotado→repuesto habría deshecho silenciosamente ese ocultamiento deliberado. Corregido restringiendo la transición a `WHERE estado = 'activo'`: solo un producto visible y a la venta puede marcarse agotado.
+- **[Medio, corregido] `actualizarProducto` podía reactivar un producto agotado por un canal lateral**: nada impedía llamar a `actualizarProducto(pool, { ..., estado: 'activo' })` sobre un producto `'agotado'`, lo que lo reactivaba sin pasar por `reponerProducto` — sin publicar `producto.repuesto` y sin limpiar `hora_reposicion`. Corregido: `actualizarProducto` ahora rechaza (`ProductoInvalidoError`) cualquier intento de poner `estado: 'activo'` cuando el estado actual es `'agotado'`; hay que usar `reponerProducto`.
+- **[Medio, documentado, no corregido] Falta de verificación de permiso** en `marcarAgotado`/`reponerProducto`, y `marcadoPor` se acepta como dato libre en vez de derivarse de la sesión autenticada. Mismo patrón sin resolver que los tickets 14, 16, 17, 18 y 19 — no hay todavía ningún esquema de permisos conectado a una API real; inventar una verificación aquí sin ese esquema habría sido construir algo que nadie haría cumplir.
+
+Dos pruebas nuevas cubren los hallazgos corregidos. Límite conocido, no cerrado por este ticket: un producto agotado podría "lavarse" en dos pasos por fuera de `reponerProducto` (`actualizarProducto` a `'oculto'`, y luego `actualizarProducto` a `'activo'` — en ese segundo paso `actual.estado` ya es `'oculto'`, no `'agotado'`, así que el rechazo no aplica). Cerrar ese camino de dos saltos no estaba entre los hallazgos reportados ni es parte de ningún criterio de aceptación de este ticket; se deja documentado en vez de inventar una regla más amplia que nadie pidió.
+
 ## Qué no se probó aquí (doble, no el módulo real)
 El criterio "un producto agotado no se puede agregar a un pedido" se demuestra con un doble mínimo de Pedidos **dentro del propio archivo de prueba** (`intentarAgregarAPedido`, una función de 3 líneas que lanza si `estado === 'agotado'`), porque Pedidos (ticket 23) no existe todavía. La prueba real, con el módulo de Pedidos de verdad, es del ticket 28 (venta forzada) según el propio criterio del ticket.
 

@@ -6,7 +6,7 @@ import { Pool } from 'pg';
 import { readFileSync } from 'node:fs';
 import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
 import { crearCategoria } from './categorias.js';
-import { crearProducto, obtenerProducto } from './productos.js';
+import { crearProducto, actualizarProducto, obtenerProducto, ProductoInvalidoError } from './productos.js';
 import { marcarAgotado, reponerProducto } from './agotado.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
@@ -114,4 +114,31 @@ test('se publican producto.agotado y producto.repuesto con el responsable y la h
   );
   assert.equal(repuestoRows.length, 1);
   assert.equal(repuestoRows[0]?.contenido.marcado_por, marcadoPor);
+});
+
+test('marcar agotado no afecta a un producto oculto (agotado y oculto son estados distintos)', async () => {
+  const sedeId = randomUUID();
+  const id = await crearProductoDePrueba(sedeId);
+  const marcadoPor = randomUUID();
+  await actualizarProducto(appPool, { sedeId, id, estado: 'oculto' });
+
+  await marcarAgotado(appPool, { sedeId, id, marcadoPor });
+
+  const detalle = await obtenerProducto(appPool, { sedeId, id });
+  assert.equal(detalle?.estado, 'oculto'); // no debería haber cambiado a "agotado"
+});
+
+test('reactivar un producto agotado exige reponerProducto, no actualizarProducto', async () => {
+  const sedeId = randomUUID();
+  const id = await crearProductoDePrueba(sedeId);
+  const marcadoPor = randomUUID();
+  await marcarAgotado(appPool, { sedeId, id, marcadoPor });
+
+  await assert.rejects(
+    () => actualizarProducto(appPool, { sedeId, id, estado: 'activo' }),
+    ProductoInvalidoError,
+  );
+
+  const detalle = await obtenerProducto(appPool, { sedeId, id });
+  assert.equal(detalle?.estado, 'agotado'); // sigue agotado: actualizarProducto no lo reactivó
 });

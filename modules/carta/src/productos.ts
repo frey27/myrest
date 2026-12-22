@@ -224,6 +224,14 @@ export async function actualizarProducto(
       const actual = rows[0];
       if (!actual) return; // no existe en esta sede: nada que actualizar ni publicar
 
+      // Reactivar un producto agotado es responsabilidad de reponerProducto
+      // (ticket 20): esa función limpia hora_reposicion y publica
+      // producto.repuesto. Permitirlo aquí también dejaría reactivaciones
+      // silenciosas, sin ese evento y sin limpiar la hora programada.
+      if (datos.estado === 'activo' && actual.estado === 'agotado') {
+        throw new ProductoInvalidoError('un producto agotado se reactiva con reponerProducto, no editándolo');
+      }
+
       const nombre = datos.nombre ?? actual.nombre;
       const precio = datos.precio ?? actual.precio;
       const idCategoria = datos.idCategoria ?? actual.id_categoria;

@@ -14,11 +14,15 @@ export interface DatosMarcarAgotado {
 /** Marca un producto como agotado; publica `producto.agotado` en la misma transacción. */
 export async function marcarAgotado(pool: Pool, datos: DatosMarcarAgotado): Promise<void> {
   await withSede(pool, datos.sedeId, async (client) => {
+    // Solo 'activo' -> 'agotado': un producto 'oculto' es un estado
+    // distinto (lo decidió un administrador a propósito) y no debe
+    // confundirse con "agotado temporalmente"; si se permitiera, reponer
+    // lo reactivaría como 'activo' y deshacía el ocultamiento deliberado.
     const { rowCount } = await client.query(
-      "UPDATE productos SET estado = 'agotado', hora_reposicion = $2 WHERE id = $1 AND estado <> 'agotado'",
+      "UPDATE productos SET estado = 'agotado', hora_reposicion = $2 WHERE id = $1 AND estado = 'activo'",
       [datos.id, datos.horaReposicion ?? null],
     );
-    if (rowCount === 0) return; // no existe en esta sede, o ya estaba agotado: nada que publicar
+    if (rowCount === 0) return; // no existe en esta sede, no estaba activo, o ya estaba agotado: nada que publicar
 
     await appendToOutbox(client, {
       id_evento: randomUUID(),
