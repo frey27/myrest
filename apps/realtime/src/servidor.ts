@@ -54,13 +54,19 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
 
     wss.on('connection', (socket) => {
       let sedeDeEstaConexion: string | null = null;
+      // Se marca ANTES del await (no al asignar sedeDeEstaConexion, que solo
+      // ocurre después de que Identidad responde): dos "unirse" mandados sin
+      // esperar respuesta pasarían ambos el chequeo si se mirara solo
+      // sedeDeEstaConexion, porque ninguno lo habría fijado todavía
+      // (hallazgo de la revisión de seguridad automática).
+      let unionIniciada = false;
 
       socket.on('error', () => socket.terminate());
 
       socket.on('message', (data: Buffer) => {
         void (async () => {
           try {
-            if (sedeDeEstaConexion !== null) return; // ya unido: un segundo "unirse" no reemplaza la sala
+            if (unionIniciada) return; // ya se está uniendo (o ya unido): un segundo "unirse" no hace nada
 
             let mensaje: unknown;
             try {
@@ -70,6 +76,7 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
             }
             if (!esMensajeUnirse(mensaje)) return;
 
+            unionIniciada = true;
             const pertenece = await perteneceASede(pool, { sedeId: mensaje.sedeId, idUsuario: mensaje.idUsuario });
             // El socket pudo cerrarse mientras se esperaba la respuesta de
             // Identidad; no unirlo a una sala que ya nadie escucha.

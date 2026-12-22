@@ -234,6 +234,38 @@ test('un segundo "unirse" en la misma conexión no cambia de sala en silencio', 
   }
 });
 
+test('dos "unirse" mandados sin esperar respuesta no unen la conexión a ambas salas (TOCTOU)', async () => {
+  const { sedeId: sedeA, idUsuario: usuarioA } = await crearSedeConUsuario();
+  const { sedeId: sedeB, idUsuario: usuarioB } = await crearSedeConUsuario();
+  const servidor = await crearServidorTiempoReal(appPool);
+
+  try {
+    const socket = conectar(servidor.puerto);
+    await esperarAbierto(socket);
+
+    // Sin esperar la respuesta del primero: si la unión no se reclamara
+    // antes del await a Identidad, ambos mensajes pasarían el chequeo y la
+    // conexión quedaría en las dos salas a la vez.
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId: sedeA, idUsuario: usuarioA }));
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId: sedeB, idUsuario: usuarioB }));
+
+    const primeraRespuesta = await esperarMensaje(socket);
+    assert.equal(primeraRespuesta['tipo'], 'unido');
+    assert.equal(primeraRespuesta['sedeId'], sedeA, 'el primer "unirse" en llegar es el que se procesa');
+
+    const segundaRespuesta = esperarMensaje(socket, 300).catch(() => null);
+    assert.equal(await segundaRespuesta, null, 'el segundo "unirse" no produce ninguna respuesta');
+
+    const mensajeDeB = esperarMensaje(socket, 300).catch(() => null);
+    servidor.difundir(sedeB, { tipo: 'no debe llegar' });
+    assert.equal(await mensajeDeB, null, 'la conexión no quedó unida a sedeB');
+
+    socket.close();
+  } finally {
+    await servidor.cerrar();
+  }
+});
+
 test('un evento real de Pub/Sub se enruta solo a la sala de su propia sede', async () => {
   const { sedeId: sedeA, idUsuario: usuarioA } = await crearSedeConUsuario();
   const { sedeId: sedeB, idUsuario: usuarioB } = await crearSedeConUsuario();
