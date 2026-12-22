@@ -9,12 +9,12 @@ Una plantilla de pruebas de contrato para productor y receptor de eventos, más 
 - 07
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Un evento de ejemplo con DNI, teléfono, correo o nombre real en claro hace fallar la prueba
-- [ ] La prueba también falla si el evento no cumple el esquema versionado de su tipo
-- [ ] Todo módulo nuevo reutiliza esta plantilla para sus propias pruebas de contrato
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Un evento de ejemplo con DNI, teléfono, correo o nombre real en claro hace fallar la prueba
+- [x] La prueba también falla si el evento no cumple el esquema versionado de su tipo
+- [x] Todo módulo nuevo reutiliza esta plantilla para sus propias pruebas de contrato
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

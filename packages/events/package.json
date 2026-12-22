@@ -6,7 +6,7 @@
   "main": "./dist/index.js",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/envelope.test.js",
+    "test": "tsc -p . && node --test dist/envelope.test.js dist/datosPersonales.test.js dist/pruebasDeContrato.test.js",
     "lint": "eslint src"
   },
   "dependencies": {

@@ -60,6 +60,11 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - Qué se construyó: consultas por entidad, sede y fecha sobre `outbox_eventos` (la misma tabla del ticket 08, reusada como bitácora sin duplicar escrituras). Prueba dedicada de que `UPDATE`/`DELETE` del rol de aplicación fallan.
 - Errores/bugs encontrados: ninguno — reusa infraestructura ya construida y probada en el ticket 08.
 
+### Ticket 12 — Pruebas de contrato base y filtro de datos personales (2026-12-21)
+- Qué se construyó: `assertSinDatosPersonales()` en `packages/events` (filtro recursivo por nombre de campo exacto + forma del valor — correo, DNI — sin importar el nombre) y `generarPruebasDeContrato(evento)`, la plantilla reutilizable que cualquier módulo nuevo llama con su `defineEvent()` para obtener 3 pruebas reales de contrato sin escribirlas desde cero.
+- Errores/bugs encontrados:
+  - **`ejemplo` de un evento declarado no trae `tipo`/`version`** (los agrega `defineEvent` recién al validar) — la plantilla intentaba validar el ejemplo "pelado" y fallaba con todo evento real. Corregido agregando `tipo`/`version` antes de validar, como ya hacía `defineEvent` internamente.
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
