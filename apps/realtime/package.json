@@ -3,9 +3,21 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "main": "./dist/index.js",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist",
+    "test": "tsc -p . && node --test dist/servidor.test.js",
     "lint": "eslint src"
+  },
+  "dependencies": {
+    "@google-cloud/pubsub": "^6.4.1",
+    "@myrest/db": "*",
+    "@myrest/identidad": "*",
+    "@myrest/outbox": "*",
+    "pg": "^8.13.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.13"
   }
 }

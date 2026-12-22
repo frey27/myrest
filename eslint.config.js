@@ -17,27 +17,41 @@ function listPackageNames(base) {
     .map((entry) => `${base}/${entry.name}`);
 }
 
-const businessDirs = [...listPackageNames('apps'), ...listPackageNames('modules')];
+const appsDirs = listPackageNames('apps');
+const modulesDirs = listPackageNames('modules');
 const coreDirs = listPackageNames('packages');
+const businessDirs = [...appsDirs, ...modulesDirs];
 
-// Entre apps/módulos de negocio: cada uno solo puede importar su propio src;
-// cruzar hacia el src de cualquier otro rompe el build (regla 2 de
-// docs/referencia/02-arquitectura.md).
-const businessZones = businessDirs.map((dir) => ({
+// Entre módulos de negocio: cada uno solo puede importar su propio src;
+// cruzar hacia el src de otro módulo rompe el build (regla 2 de
+// docs/referencia/02-arquitectura.md) — los módulos se hablan por contrato
+// público o evento, nunca por import directo. Los módulos tampoco importan
+// apps: invertiría la dependencia (las apps ensamblan módulos, no al revés).
+const moduleZones = modulesDirs.map((dir) => ({
   target: `./${dir}/src`,
-  from: businessDirs.filter((other) => other !== dir).map((other) => `./${other}/src`),
+  from: [...modulesDirs.filter((other) => other !== dir), ...appsDirs].map((other) => `./${other}/src`),
+}));
+
+// Entre apps: cada una es un despliegue de Cloud Run separado (sección 9),
+// así que tampoco se importan entre sí. Una app SÍ puede importar cualquier
+// módulo de negocio: es la pieza que los ensambla (p. ej. apps/realtime usa
+// @myrest/identidad para validar sesiones, ticket 15) — por eso "from" no
+// incluye modulesDirs aquí.
+const appZones = appsDirs.map((dir) => ({
+  target: `./${dir}/src`,
+  from: appsDirs.filter((other) => other !== dir).map((other) => `./${other}/src`),
 }));
 
 // El núcleo compartido (packages/*) no depende de código de negocio —la
-// relación es de un solo sentido: los módulos importan el núcleo, nunca al
-// revés (sección 12 de docs/referencia/02-arquitectura.md: "Núcleo
-// compartido ... Puede depender de: Nada de negocio").
+// relación es de un solo sentido: los módulos y las apps importan el
+// núcleo, nunca al revés (sección 12 de docs/referencia/02-arquitectura.md:
+// "Núcleo compartido ... Puede depender de: Nada de negocio").
 const coreZones = coreDirs.map((dir) => ({
   target: `./${dir}/src`,
   from: businessDirs.map((other) => `./${other}/src`),
 }));
 
-const boundaryZones = [...businessZones, ...coreZones];
+const boundaryZones = [...moduleZones, ...appZones, ...coreZones];
 
 export default tseslint.config(
   {

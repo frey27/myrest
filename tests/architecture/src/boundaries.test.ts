@@ -50,6 +50,24 @@ test('el mismo caso corregido (import dentro del propio módulo) pasa', async ()
   }
 });
 
+test('una app sí puede importar un módulo de negocio (apps ensamblan módulos, ticket 15)', async () => {
+  const fixture = 'apps/realtime/src/__arch_fixture_app_importa_modulo.ts';
+  const abs = path.join(repoRoot, fixture);
+  writeFileSync(
+    abs,
+    "import { crearDobleProveedorIdentidad } from '../../../modules/identidad/src/index.js';\nexport const resultado = crearDobleProveedorIdentidad;\n",
+  );
+  try {
+    const results = await lintFixtures([fixture]);
+    assert.ok(
+      !ruleIds(results).includes('import/no-restricted-paths'),
+      'una app debe poder importar un módulo de negocio',
+    );
+  } finally {
+    rmSync(abs, { force: true });
+  }
+});
+
 function importSpecifiers(filePath: string): string[] {
   const source = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true);
   const specifiers: string[] = [];
