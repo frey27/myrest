@@ -8,6 +8,18 @@ interface MensajeUnirse {
   idUsuario: string;
 }
 
+/**
+ * Postgres compara UUID sin importar mayúsculas/minúsculas, pero los mapas
+ * en memoria de abajo usan igualdad de string exacta — sin normalizar, un
+ * socket unido con el id en otra combinación de mayúsculas quedaría
+ * invisible para `desconectarUsuario` cuando llegue con la forma canónica
+ * de la base (hallazgo de la revisión de seguridad automática: bypass real
+ * de la revocación de sesión).
+ */
+function normalizarId(valor: string): string {
+  return valor.trim().toLowerCase();
+}
+
 function esMensajeUnirse(valor: unknown): valor is MensajeUnirse {
   return (
     typeof valor === 'object' &&
@@ -81,24 +93,38 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
             if (!esMensajeUnirse(mensaje)) return;
 
             unionIniciada = true;
-            const pertenece = await perteneceASede(pool, { sedeId: mensaje.sedeId, idUsuario: mensaje.idUsuario });
-            // El socket pudo cerrarse mientras se esperaba la respuesta de
-            // Identidad; no unirlo a una sala que ya nadie escucha.
-            if (socket.readyState !== WebSocket.OPEN) return;
+            const sedeId = normalizarId(mensaje.sedeId);
+            const idUsuario = normalizarId(mensaje.idUsuario);
+
+            // Se registra en socketsPorUsuario ANTES del await a Identidad:
+            // si una desactivación llega justo en este instante,
+            // desconectarUsuario ya encuentra este socket y lo termina, y el
+            // chequeo de readyState de abajo aborta la unión (hallazgo de la
+            // revisión de seguridad automática: TOCTOU en la revocación).
+            usuarioDeEstaConexion = idUsuario;
+            if (!socketsPorUsuario.has(idUsuario)) socketsPorUsuario.set(idUsuario, new Set());
+            socketsPorUsuario.get(idUsuario)!.add(socket);
+
+            const pertenece = await perteneceASede(pool, { sedeId, idUsuario });
+            // El socket pudo cerrarse (o ser terminado por una desactivación
+            // concurrente) mientras se esperaba la respuesta de Identidad;
+            // no unirlo a una sala que ya nadie escucha.
+            if (socket.readyState !== WebSocket.OPEN) {
+              socketsPorUsuario.get(idUsuario)?.delete(socket);
+              return;
+            }
 
             if (!pertenece) {
+              socketsPorUsuario.get(idUsuario)?.delete(socket);
               socket.send(JSON.stringify({ tipo: 'rechazado' }));
               socket.close();
               return;
             }
 
-            sedeDeEstaConexion = mensaje.sedeId;
-            usuarioDeEstaConexion = mensaje.idUsuario;
-            if (!salasPorSede.has(sedeDeEstaConexion)) salasPorSede.set(sedeDeEstaConexion, new Set());
-            salasPorSede.get(sedeDeEstaConexion)!.add(socket);
-            if (!socketsPorUsuario.has(usuarioDeEstaConexion)) socketsPorUsuario.set(usuarioDeEstaConexion, new Set());
-            socketsPorUsuario.get(usuarioDeEstaConexion)!.add(socket);
-            socket.send(JSON.stringify({ tipo: 'unido', sedeId: sedeDeEstaConexion }));
+            sedeDeEstaConexion = sedeId;
+            if (!salasPorSede.has(sedeId)) salasPorSede.set(sedeId, new Set());
+            salasPorSede.get(sedeId)!.add(socket);
+            socket.send(JSON.stringify({ tipo: 'unido', sedeId }));
           } catch {
             // Cualquier falla inesperada (p. ej. la base de datos no
             // responde) cierra solo esta conexión, nunca el servicio
@@ -120,12 +146,12 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
       resolve({
         puerto: puertoReal,
         difundir(sedeId, mensaje) {
-          for (const socket of salasPorSede.get(sedeId) ?? []) {
+          for (const socket of salasPorSede.get(normalizarId(sedeId)) ?? []) {
             if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(mensaje));
           }
         },
         desconectarUsuario(idUsuario) {
-          for (const socket of socketsPorUsuario.get(idUsuario) ?? []) socket.terminate();
+          for (const socket of socketsPorUsuario.get(normalizarId(idUsuario)) ?? []) socket.terminate();
         },
         cerrar: () =>
           new Promise((resolveCierre) => {

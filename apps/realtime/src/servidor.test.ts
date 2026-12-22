@@ -354,3 +354,36 @@ test('al desactivar un usuario conectado, su sesión se cierra de inmediato; la 
     await servidor.cerrar();
   }
 });
+
+test('desconectarUsuario encuentra al usuario aunque se haya unido con el id en otra combinación de mayúsculas', async () => {
+  const { sedeId, idUsuario } = await crearSedeConUsuario();
+  const servidor = await crearServidorTiempoReal(appPool);
+
+  const topicName = `realtime-desactivacion-mayusculas-${randomUUID()}`;
+  const [topic] = await pubsub.topic(topicName).get({ autoCreate: true });
+  const [subscription] = await topic.subscription(`${topicName}-sub`).get({ autoCreate: true });
+  enrutarEventosASalas(subscription, servidor);
+
+  try {
+    const socket = conectar(servidor.puerto);
+    await esperarAbierto(socket);
+    // Postgres compara UUID sin importar mayúsculas: Identidad acepta esto
+    // igual que la forma canónica en minúsculas.
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId, idUsuario: idUsuario.toUpperCase() }));
+    assert.equal((await esperarMensaje(socket))['tipo'], 'unido');
+
+    const cierre = new Promise<void>((resolve) => socket.once('close', resolve));
+    // El evento de desactivación trae el id en su forma canónica (minúsculas),
+    // tal cual quedó guardado en la base.
+    await desactivarUsuario(appPool, { sedeId, idUsuario });
+    await publishPending(workerPool, pubsub, topicName);
+
+    await Promise.race([
+      cierre,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('el socket no se cerró a tiempo')), 5000)),
+    ]);
+  } finally {
+    await subscription.close();
+    await servidor.cerrar();
+  }
+});
