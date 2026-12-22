@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { withSede } from '@myrest/db';
 import { appendToOutbox } from '@myrest/outbox';
-import { pedidoCreado } from './eventos.js';
+import { pedidoCreado, pedidoConfirmado } from './eventos.js';
 import { obtenerProductoEspejo } from './espejoProductos.js';
+import { obtenerCuandoPasaACocina, type CuandoPasaACocina } from './parametros.js';
 
 export class PedidoInvalidoError extends Error {}
 export class ProductoAgotadoError extends Error {}
@@ -170,5 +171,98 @@ export async function obtenerPedido(pool: Pool, datos: { sedeId: string; id: str
         nota: i.nota ?? undefined,
       })),
     };
+  });
+}
+
+export type MotivoConfirmacion = 'ordenar' | 'pagar' | 'manual';
+
+const MOTIVO_ESPERADO: Record<CuandoPasaACocina, MotivoConfirmacion> = {
+  al_ordenar: 'ordenar',
+  al_pagar: 'pagar',
+  manual: 'manual',
+};
+
+export interface PedidoConfirmado {
+  subtotal: number;
+  descuento: number;
+  total: number;
+}
+
+/**
+ * Confirma un pedido en borrador y lo envía a cocina: calcula subtotal,
+ * descuento y total en el servidor (nunca a partir de un valor que mande
+ * quien llama) y publica `pedido.confirmado` con la copia completa de las
+ * líneas. `motivo` debe coincidir con el parámetro "cuándo pasa a cocina"
+ * configurado por la sede (`ordenar`/`pagar`/`manual`); si no coincide, se
+ * rechaza — todavía no es el momento de enviarlo.
+ *
+ * El motor de descuentos (sección 5, regla 5: reglas por producto,
+ * categoría, monto, día, hora, cliente o canal, con modo de acumulación)
+ * no existe todavía; `descuento` siempre es 0 aquí. No se inventa.
+ *
+ * La descomposición de combos por estación no se incluye en este evento:
+ * ver la nota "Pendiente, no inventado" en docs/tickets/24-....md.
+ */
+export async function confirmarPedido(
+  pool: Pool,
+  datos: { sedeId: string; id: string; motivo: MotivoConfirmacion },
+): Promise<PedidoConfirmado> {
+  const parametro = await obtenerCuandoPasaACocina(pool, datos.sedeId);
+  if (MOTIVO_ESPERADO[parametro] !== datos.motivo) {
+    throw new PedidoInvalidoError(`esta sede confirma pedidos al ${parametro}, no al ${datos.motivo}`);
+  }
+
+  return withSede(pool, datos.sedeId, async (client) => {
+    const { rows: pedidoRows } = await client.query<{ estado: string }>('SELECT estado FROM pedidos WHERE id = $1 FOR UPDATE', [
+      datos.id,
+    ]);
+    const pedido = pedidoRows[0];
+    if (!pedido) throw new PedidoInvalidoError('el pedido no existe en esta sede');
+    if (pedido.estado !== 'borrador') throw new PedidoInvalidoError('solo un pedido en borrador se puede confirmar');
+
+    const { rows: items } = await client.query<{
+      id_producto: string;
+      nombre: string;
+      precio: number;
+      cantidad: number;
+      nota: string | null;
+    }>('SELECT id_producto, nombre, precio, cantidad, nota FROM pedido_items WHERE pedido_id = $1', [datos.id]);
+
+    const subtotal = items.reduce((suma, item) => suma + item.precio * item.cantidad, 0);
+    const descuento = 0;
+    const total = subtotal - descuento;
+
+    await client.query("UPDATE pedidos SET estado = 'enviado', subtotal = $1, descuento = $2, total = $3 WHERE id = $4", [
+      subtotal,
+      descuento,
+      total,
+      datos.id,
+    ]);
+
+    await appendToOutbox(client, {
+      id_evento: randomUUID(),
+      id_local: datos.sedeId,
+      tipo: pedidoConfirmado.tipo,
+      version: pedidoConfirmado.version,
+      ocurrido_en: new Date().toISOString(),
+      id_entidad: datos.id,
+      id_correlacion: randomUUID(),
+      actor: 'sistema-pedidos',
+      contenido: {
+        id_pedido: datos.id,
+        items: items.map((i) => ({
+          id_producto: i.id_producto,
+          nombre: i.nombre,
+          cantidad: i.cantidad,
+          precio_unitario: i.precio,
+          notas: i.nota ?? undefined,
+        })),
+        subtotal,
+        descuento,
+        total,
+      },
+    });
+
+    return { subtotal, descuento, total };
   });
 }

@@ -33,3 +33,36 @@ export const pedidoCreado = defineEvent({
     },
   },
 });
+
+const itemPedidoConfirmado = z.object({
+  id_producto: z.string().uuid(),
+  nombre: z.string().min(1),
+  cantidad: z.number().int().positive(),
+  precio_unitario: z.number().int().nonnegative(),
+  notas: z.string().optional(),
+});
+
+export const contenidoPedidoConfirmado = z.object({
+  id_pedido: z.string().uuid(),
+  items: z.array(itemPedidoConfirmado).min(1),
+  subtotal: z.number().int().nonnegative(),
+  descuento: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Pedidos). */
+export const pedidoConfirmado = defineEvent({
+  tipo: 'pedido.confirmado',
+  version: 1,
+  contenido: contenidoPedidoConfirmado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_pedido: '99999999-9999-4999-8999-999999999999',
+      items: [{ id_producto: '66666666-6666-4666-8666-666666666666', nombre: '1 pollo', cantidad: 1, precio_unitario: 7100 }],
+      subtotal: 7100,
+      descuento: 0,
+      total: 7100,
+    },
+  },
+});

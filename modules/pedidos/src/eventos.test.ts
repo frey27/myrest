@@ -1,4 +1,5 @@
 import { generarPruebasDeContrato } from '@myrest/events';
-import { pedidoCreado } from './eventos.js';
+import { pedidoCreado, pedidoConfirmado } from './eventos.js';
 
 generarPruebasDeContrato(pedidoCreado);
+generarPruebasDeContrato(pedidoConfirmado);

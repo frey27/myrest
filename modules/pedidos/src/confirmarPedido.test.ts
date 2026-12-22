@@ -1,0 +1,112 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { Pool } from 'pg';
+import { readFileSync } from 'node:fs';
+import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
+import { aplicarProductoCreado } from './espejoProductos.js';
+import { crearPedido, agregarItem, confirmarPedido, PedidoInvalidoError } from './pedidos.js';
+import { establecerCuandoPasaACocina } from './parametros.js';
+
+const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
+const dbPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'db');
+const outboxPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'outbox');
+const idempotencyPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'idempotency');
+
+let pg: EphemeralPostgres;
+let superPool: Pool;
+let migratorPool: Pool;
+let appPool: Pool;
+let workerPool: Pool;
+
+before(async () => {
+  pg = await ensurePostgres('myrest-pedidos-confirmar-test');
+  superPool = new Pool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'postgres', password: 'postgres' });
+  await superPool.query(readFileSync(path.join(dbPkgDir, 'sql', 'bootstrap.sql'), 'utf8'));
+
+  migratorPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_migrator', password: 'myrest_migrator_local' });
+  await runMigrations(migratorPool, path.join(outboxPkgDir, 'migrations'));
+  await runMigrations(migratorPool, path.join(idempotencyPkgDir, 'migrations'));
+  await runMigrations(migratorPool, path.join(import.meta.dirname, '..', 'migrations'));
+
+  appPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_app', password: 'myrest_app_local' });
+  workerPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_worker', password: 'myrest_worker_local' });
+});
+
+after(async () => {
+  await migratorPool?.end();
+  await appPool?.end();
+  await workerPool?.end();
+  await superPool?.end();
+  pg?.stop();
+});
+
+async function pedidoConDosItems(sedeId: string) {
+  const idUsuario = randomUUID();
+  const idProducto1 = randomUUID();
+  const idProducto2 = randomUUID();
+  await aplicarProductoCreado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto1, nombre: '1 pollo', precio: 7100, activo: true },
+  });
+  await aplicarProductoCreado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto2, nombre: 'Gaseosa 1L', precio: 1000, activo: true },
+  });
+  const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
+  await agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto: idProducto1, cantidad: 1 });
+  await agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto: idProducto2, cantidad: 2 });
+  return { idPedido, idProducto1, idProducto2 };
+}
+
+test('el total se calcula en el servidor a partir de las líneas reales', async () => {
+  const sedeId = randomUUID();
+  const { idPedido } = await pedidoConDosItems(sedeId);
+
+  const resultado = await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+
+  assert.equal(resultado.subtotal, 7100 + 1000 * 2);
+  assert.equal(resultado.descuento, 0);
+  assert.equal(resultado.total, 7100 + 1000 * 2);
+});
+
+test('pedido.confirmado trae todos los datos de cada línea, sin que el receptor deba consultar a Pedidos', async () => {
+  const sedeId = randomUUID();
+  const { idPedido, idProducto1 } = await pedidoConDosItems(sedeId);
+
+  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+
+  const { rows } = await workerPool.query<{
+    contenido: { items: { id_producto: string; nombre: string; cantidad: number; precio_unitario: number }[]; total: number };
+  }>("SELECT contenido FROM outbox_eventos WHERE tipo = 'pedido.confirmado' AND id_entidad = $1", [idPedido]);
+  assert.equal(rows.length, 1);
+  const { items, total } = rows[0]!.contenido;
+  assert.equal(items.length, 2);
+  const pollo = items.find((i) => i.id_producto === idProducto1);
+  assert.equal(pollo?.nombre, '1 pollo');
+  assert.equal(pollo?.cantidad, 1);
+  assert.equal(pollo?.precio_unitario, 7100);
+  assert.equal(total, 9100);
+});
+
+test('el pedido pasa a cocina según el parámetro configurado: rechaza un motivo que no corresponde', async () => {
+  const sedeId = randomUUID();
+  const { idPedido } = await pedidoConDosItems(sedeId);
+  await establecerCuandoPasaACocina(appPool, { sedeId, valor: 'manual' });
+
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' }), PedidoInvalidoError);
+
+  const resultado = await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'manual' });
+  assert.ok(resultado.total > 0);
+});
+
+test('confirmar un pedido que ya no está en borrador se rechaza', async () => {
+  const sedeId = randomUUID();
+  const { idPedido } = await pedidoConDosItems(sedeId);
+  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' }), PedidoInvalidoError);
+});

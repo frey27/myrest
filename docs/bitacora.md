@@ -144,6 +144,12 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - Pendiente importante: `espejoProductos.ts` se probó invocando sus funciones directamente con eventos sintéticos, como lo haría un trabajador real — conectarlo a una suscripción real de Pub/Sub en `apps/worker` es trabajo de un ticket aparte, todavía no existe.
 - Siguiente paso sugerido: ticket 24 (confirmar pedido y enviarlo a cocina).
 
+### Ticket 24 — Confirmar pedido y enviarlo a cocina (2026-12-22)
+- Qué se construyó: `confirmarPedido` calcula subtotal/descuento/total en el servidor a partir de las líneas reales (nunca de un valor externo) y publica `pedido.confirmado` con exactamente los campos del catálogo. El parámetro propio de Pedidos "cuándo pasa a cocina" (`al_ordenar`/`al_pagar`/`manual`, tabla `pedidos_parametros`) se hace valer de verdad: `confirmarPedido` exige un `motivo` y lo rechaza si no coincide con lo configurado. El pedido pasa de `'borrador'` a `'enviado'`; confirmar dos veces se rechaza.
+- Decisión de alcance, no bug: `descuento` siempre es 0 — el motor de reglas de descuento de la sección 5 (producto/categoría/monto/día/hora/cliente/canal, con modo de acumulación) es trabajo sustancial sin ticket propio todavía; no se inventó.
+- **Hallazgo real antes de escribir código**: la especificación original del ticket pedía que `pedido.confirmado` trajera la estación de cada línea y la descomposición de combos "dentro del mismo evento", pero ni el catálogo de eventos lo documenta para `pedido.confirmado` ni ningún evento de Carta publica la estructura de un combo. Se corrigió el propio ticket 24 para pedir solo lo que el catálogo documenta, y queda una pregunta abierta para el dueño (ver traspaso) que afectará al ticket de Cocina que reciba este evento más adelante.
+- Siguiente paso sugerido: ticket 25 (modificar un pedido confirmado) o 26 (cancelar con PIN).
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
@@ -159,3 +165,5 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - `maxIntentos` y el largo del PIN (ticket 17) son valores por defecto en código (5 y 4), no todavía parámetros editables por sede — eso es justamente lo que el ticket 18 debe resolver.
 - No hay todavía verificación de permiso de quien llama a `crearProducto`/`actualizarProducto`/`crearCategoria`/`desactivarCategoria` (ticket 19), `marcarAgotado`/`reponerProducto` (ticket 20), ni `crearPedido`/`agregarItem` (ticket 23) — mismo patrón sin resolver que los tickets 14, 16, 17 y 18.
 - `espejoProductos.ts` de Pedidos (ticket 23) no está conectado a ninguna suscripción real de Pub/Sub todavía — su único consumidor hoy son las pruebas, que lo invocan directamente con eventos sintéticos.
+- **Pregunta abierta para el dueño (ticket 24)**: ¿cómo se le comunica a Cocina (y a quien construya el ticket correspondiente) la estación de cada línea y la descomposición de un combo, si ni `pedido.confirmado` ni ningún evento de Carta la llevan hoy? Hay que decidirlo antes de construir la épica de Cocina (E6).
+- No hay verificación de permiso en `confirmarPedido`/`establecerCuandoPasaACocina` (ticket 24) — mismo patrón sin resolver que el resto.
