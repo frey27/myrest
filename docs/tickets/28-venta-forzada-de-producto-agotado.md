@@ -9,12 +9,12 @@ Con PIN del encargado se agrega a un pedido un producto marcado agotado; queda r
 - 23
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Sin PIN, un producto agotado se sigue rechazando (con el flujo real de Pedidos, no un doble)
-- [ ] Con PIN de encargado, el producto agotado se agrega y el pedido queda marcado como venta forzada
-- [ ] Se publica `venta_forzada.registrada` con el responsable y el producto
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Sin PIN, un producto agotado se sigue rechazando (con el flujo real de Pedidos, no un doble)
+- [x] Con PIN de encargado, el producto agotado se agrega y el pedido queda marcado como venta forzada
+- [x] Se publica `venta_forzada.registrada` con el responsable y el producto
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

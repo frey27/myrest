@@ -7,6 +7,8 @@ export {
   contenidoPedidoModificado,
   pedidoCancelado,
   contenidoPedidoCancelado,
+  ventaForzadaRegistrada,
+  contenidoVentaForzadaRegistrada,
 } from './eventos.js';
 export { obtenerCuandoPasaACocina, establecerCuandoPasaACocina, type CuandoPasaACocina } from './parametros.js';
 export {
@@ -26,6 +28,7 @@ export {
   confirmarPedido,
   modificarPedido,
   cancelarPedido,
+  agregarItemForzado,
   PedidoInvalidoError,
   ProductoAgotadoError,
   type DatosNuevoPedido,

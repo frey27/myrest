@@ -10,6 +10,8 @@ import {
   contenidoPedidoModificado,
   pedidoCancelado,
   contenidoPedidoCancelado,
+  ventaForzadaRegistrada,
+  contenidoVentaForzadaRegistrada,
 } from './eventos.js';
 import { obtenerProductoEspejo } from './espejoProductos.js';
 import { obtenerCuandoPasaACocina, type CuandoPasaACocina } from './parametros.js';
@@ -495,5 +497,64 @@ export async function cancelarPedido(
       actor: datos.idUsuario,
       contenido,
     });
+  });
+}
+
+/**
+ * Agrega a un pedido en borrador un producto marcado agotado, con PIN del
+ * encargado (`autorizadoPorEncargado`, siempre obligatorio — a diferencia
+ * de `agregarItem`, que sigue rechazando un agotado sin esto). Marca el
+ * pedido como venta forzada y publica `venta_forzada.registrada`.
+ */
+export async function agregarItemForzado(
+  pool: Pool,
+  datos: { sedeId: string; pedidoId: string; idProducto: string; cantidad: number; nota?: string; autorizadoPorEncargado: string },
+): Promise<{ id: string }> {
+  if (!datos.autorizadoPorEncargado) {
+    throw new PedidoInvalidoError('se requiere autorización del encargado para vender un producto agotado');
+  }
+
+  return withSede(pool, datos.sedeId, async (client) => {
+    const { rows: pedidoRows } = await client.query<{ estado: string }>('SELECT estado FROM pedidos WHERE id = $1 FOR UPDATE', [
+      datos.pedidoId,
+    ]);
+    const pedido = pedidoRows[0];
+    if (!pedido) throw new PedidoInvalidoError('el pedido no existe en esta sede');
+    if (pedido.estado !== 'borrador') {
+      throw new PedidoInvalidoError('solo se puede forzar la venta en un pedido todavía en borrador');
+    }
+
+    const producto = await obtenerProductoEspejo(client, { sedeId: datos.sedeId, idProducto: datos.idProducto });
+    if (!producto) {
+      throw new ProductoAgotadoError('el producto no está disponible para agregarlo a un pedido');
+    }
+
+    const id = randomUUID();
+    await client.query(
+      `INSERT INTO pedido_items (id, sede_id, pedido_id, id_producto, nombre, precio, cantidad, nota)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, datos.sedeId, datos.pedidoId, datos.idProducto, producto.nombre, producto.precio, datos.cantidad, datos.nota ?? null],
+    );
+    await client.query('UPDATE pedidos SET tiene_venta_forzada = true WHERE id = $1', [datos.pedidoId]);
+
+    const contenido = contenidoVentaForzadaRegistrada.parse({
+      id_pedido: datos.pedidoId,
+      id_producto: datos.idProducto,
+      autorizado_por: datos.autorizadoPorEncargado,
+    });
+
+    await appendToOutbox(client, {
+      id_evento: randomUUID(),
+      id_local: datos.sedeId,
+      tipo: ventaForzadaRegistrada.tipo,
+      version: ventaForzadaRegistrada.version,
+      ocurrido_en: new Date().toISOString(),
+      id_entidad: datos.pedidoId,
+      id_correlacion: randomUUID(),
+      actor: datos.autorizadoPorEncargado,
+      contenido,
+    });
+
+    return { id };
   });
 }

@@ -104,6 +104,27 @@ export const contenidoPedidoCancelado = z.object({
   autorizado_por: z.string().uuid(),
 });
 
+export const contenidoVentaForzadaRegistrada = z.object({
+  id_pedido: z.string().uuid(),
+  id_producto: z.string().uuid(),
+  autorizado_por: z.string().uuid(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Pedidos). */
+export const ventaForzadaRegistrada = defineEvent({
+  tipo: 'venta_forzada.registrada',
+  version: 1,
+  contenido: contenidoVentaForzadaRegistrada,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_pedido: '99999999-9999-4999-8999-999999999999',
+      id_producto: '66666666-6666-4666-8666-666666666666',
+      autorizado_por: '55555555-5555-4555-8555-555555555555',
+    },
+  },
+});
+
 /** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Pedidos). */
 export const pedidoCancelado = defineEvent({
   tipo: 'pedido.cancelado',
