@@ -260,12 +260,23 @@ Registra cómo se cobra cada pedido, concilia lo cobrado y resuelve el problema 
 
 ## 7. Cocina (KDS)
 
-Cada estación tiene su pantalla con los ítems que le tocan, sus tiempos y su responsable. El piloto usa tres estaciones (horno, cocina, despacho) en tres tablets, pero cada local define las suyas.
+Cada estación tiene su pantalla con los ítems que le tocan, sus tiempos y su responsable. **Todo el ruteo es paramétrico y editable por el encargado — nunca una regla fija en código.** El piloto (Las Nieves) usa tres estaciones de producción (horno, cocina, **zona de freidoras**) más despacho, caja, salón y motorizado como áreas no productivas; cada local define las suyas y puede cambiarlas.
+
+**Aclarado por el dueño (2026-12-22), reemplaza la suposición anterior de "los acompañamientos siempre siguen al producto principal":**
+
+- La tabla de ruteo no es solo "producto o categoría → estación": también puede depender del **canal** (salón / llevar / delivery) y de si la línea es un **acompañamiento** (no solo el producto principal). Ejemplos reales del piloto:
+  - Pollo (entero, ½, ¼, ⅛) → horno. Su acompañamiento de papa (cantidad implícita por el producto, nunca elegida por el cliente) → **zona de freidoras**, no horno, aunque se vendan juntos en la misma línea — un acompañamiento puede tener una estación propia, distinta de la de su producto principal; "sigue al principal" es solo el valor por defecto, editable.
+  - Aguadito, salchipapa, salchihígado, nuggets → cocina.
+  - Ensalada: **por canal** — salón → cocina; para llevar/delivery → despacho.
+  - Gaseosa: **por canal** — salón → un panel de atención de mozos (estación no productiva, distinta de despacho); para llevar/delivery → despacho.
+  - Adicional de papa frita → cocina (misma estación que su producto, en este caso).
+  - Por escasez de papa (Fenómeno del Niño), algunos locales cambian el acompañamiento a camote frito — la receta/acompañamiento de un producto debe poder editarse (sustituir un acompañamiento por otro), no solo su estación.
+- Conclusión de diseño: la tabla de ruteo necesita, por cada línea a rutear, resolver con (producto, categoría, acompañamiento vs. principal, canal) → estación, con el encargado pudiendo editar cualquier combinación desde su pantalla de configuración. No modelar esto como "producto o categoría → estación" a secas quedaría corto frente a casos reales ya confirmados.
 
 **Qué maneja**
 
-- Estaciones por local: nombre, orden, si es estación de despacho.
-- Tabla de ruteo: producto o categoría hacia estación (la regla del producto gana).
+- Estaciones por local: nombre, orden, si es estación de despacho, si es una estación "no productiva" (ej. panel de atención de mozos) además de las de producción.
+- Tabla de ruteo editable: por producto, por categoría, por acompañamiento (independiente de su producto principal) y por canal — la regla más específica gana.
 - Tarea de estación: líneas de un pedido que le corresponden, con estado.
 - Estados: nuevo, en preparación, listo. Cada cambio guarda hora y PIN del responsable.
 - Incidencias con motivo de un catálogo editable.
@@ -273,11 +284,11 @@ Cada estación tiene su pantalla con los ítems que le tocan, sus tiempos y su r
 
 **Reglas**
 
-1. Al enviarse el pedido (según el parámetro), se crea una tarea por estación con sus líneas. Un combo se divide por componente; los acompañamientos siguen la estación del producto principal, salvo que se vendan solos.
+1. Al enviarse el pedido (según el parámetro), se crea una tarea por estación con sus líneas. Un combo se divide por componente; cada componente y cada acompañamiento resuelve su propia estación contra la tabla de ruteo (producto, categoría, canal) — "sigue al producto principal" es el valor por defecto si no hay una regla más específica, no una regla fija.
 2. La estación cambia el estado con su PIN. Se guarda hora de inicio, hora de término y responsable.
 3. Colores por tiempo transcurrido: verde, amarillo, rojo, con umbrales configurables por estación.
 4. Aviso "pedido completo": cuando todas las estaciones marcan listo, la estación de despacho recibe un aviso.
-5. Despacho recibe los pedidos de delivery y para llevar; salón puede ir directo o por despacho (parámetro por canal).
+5. Despacho recibe los pedidos de delivery y para llevar; salón puede ir directo o por despacho (parámetro por canal). Esto aplica por línea, no solo por pedido completo (ver ejemplos de ensalada y gaseosa arriba).
 6. Si se edita o cancela un pedido, las estaciones afectadas ven el cambio resaltado; una tarea ya lista se marca como modificada, no se borra.
 7. Una estación puede marcar "quedan N" o "agotado" de un producto; la caja lo ve de inmediato. Vender un agotado exige PIN de encargado (venta forzada) y queda registrado.
 8. Registrar una incidencia (error, demora, devolución) pide motivo del catálogo y puede vincularse a un pedido y a una línea.
@@ -286,13 +297,14 @@ Cada estación tiene su pantalla con los ítems que le tocan, sus tiempos y su r
 **Pantallas mínimas**
 
 - Pantalla de estación: tarjetas por pedido con tiempo y color, botones grandes de estado.
-- Configuración de estaciones y ruteo.
+- Configuración de estaciones y de la tabla de ruteo (producto/categoría/acompañamiento × canal → estación), editable por el encargado.
 - Catálogo de motivos de incidencia.
 
 **Pruebas**
 
-- Un combo genera tareas en las estaciones correctas.
-- Un acompañamiento sigue a su producto principal y, vendido solo, usa su propia estación.
+- Un combo genera tareas en las estaciones correctas, incluyendo un acompañamiento con estación propia distinta de su producto principal.
+- Un acompañamiento sin regla propia sigue a su producto principal por defecto; vendido solo, usa su propia estación.
+- El mismo producto rutea a una estación distinta según el canal (ej. ensalada salón vs. para llevar).
 - El aviso de pedido completo aparece solo cuando todas las estaciones terminaron.
 - Una venta forzada sin PIN de encargado se rechaza.
 - Los umbrales de color cambian con la configuración.

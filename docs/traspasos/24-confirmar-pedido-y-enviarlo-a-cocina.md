@@ -27,6 +27,8 @@ Antes de implementar se encontró una inconsistencia real entre la especificaci�
 
 Ni Pedidos ni Cocina pueden conocer los componentes de un combo sin una consulta cruzada entre módulos, prohibida por la regla 2 de `CLAUDE.md`. Se corrigió el propio ticket 24 (ver su archivo) para pedir solo lo que el catálogo documenta, y se dejó la pregunta explícita para el dueño: ¿se amplía el contenido de algún evento para llevar la estructura del combo, o se resuelve de otra forma? Esto bloqueará al ticket de Cocina que reciba `pedido.confirmado` y tenga que repartir por estación (épica E6, todavía no iniciada) si no se resuelve antes.
 
+**Resuelto en parte (2026-12-22):** el dueño confirmó que el ruteo a estación es totalmente paramétrico (tabla de ruteo editable por producto/categoría/acompañamiento/canal, nunca una regla fija) — ver `docs/00-decisiones-que-prevalecen.md` y `docs/referencia/03-mvp-modulos-y-reglas.md` sección 7. Esto confirma que Cocina (no Pedidos) debe resolver la estación de cada línea contra su propia tabla de ruteo, usando solo el `id_producto` de cada línea de `pedido.confirmado` (ya presente) — sigue sin resolverse cómo Cocina conoce la estructura de un combo para dividirlo por componente, ya que ningún evento publica eso todavía.
+
 ## Pendiente, fuera del alcance medible de este ticket
 - Sin verificación de permiso de quien llama a `confirmarPedido`/`establecerCuandoPasaACocina` — mismo patrón sin resolver que todos los tickets anteriores.
 - Siguiente paso sugerido: ticket 25 (modificar un pedido confirmado) o 26 (cancelar con PIN), ambos dependen de este; o 28 (venta forzada), que depende de 23.

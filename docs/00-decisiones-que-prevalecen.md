@@ -28,6 +28,7 @@ Este archivo manda sobre `docs/referencia/*` (exportados de documentos anteriore
 - Acciones con PIN del encargado: cancelar con pedido en cocina, editar en preparación, forzar agotado, descuentos manuales, devoluciones, anular comprobante.
 - Impresión: cada cliente usa su ticketera (58/80 mm, ESC/POS); el costo es papel. Ancho por defecto 80 mm.
 - Sin modo sin conexión en el MVP (aceptado). La pantalla de caja guarda y reintenta al volver la conexión cuando es posible.
+- **Ruteo de cocina a estaciones, totalmente paramétrico (2026-12-22, resuelve la pregunta abierta que dejó el ticket 24 sobre estación/combos):** nunca una regla fija por producto o por "el acompañamiento sigue al principal". La tabla de ruteo resuelve por producto, por categoría, por acompañamiento (independiente de su producto principal) y por canal — el encargado la edita libremente. Detalle completo y ejemplos reales del piloto (pollo→horno, su papa→zona de freidoras, ensalada/gaseosa ruteando distinto según salón vs. para llevar, sustitución de papa por camote) en `docs/referencia/03-mvp-modulos-y-reglas.md`, sección 7 (Cocina). Esto es insumo de diseño para cuando se construya la épica E6 (Cocina), todavía sin tickets.
 
 ## Pendientes (no inventar; preguntar al autor)
 - Ancho de ticket e impresora real (baja prioridad).
