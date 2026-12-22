@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { withSede } from '@myrest/db';
 import { appendToOutbox } from '@myrest/outbox';
-import { pedidoCreado, pedidoConfirmado, contenidoPedidoConfirmado } from './eventos.js';
+import { pedidoCreado, pedidoConfirmado, contenidoPedidoConfirmado, pedidoModificado, contenidoPedidoModificado } from './eventos.js';
 import { obtenerProductoEspejo } from './espejoProductos.js';
 import { obtenerCuandoPasaACocina, type CuandoPasaACocina } from './parametros.js';
 
@@ -167,7 +167,7 @@ export async function obtenerPedido(pool: Pool, datos: { sedeId: string; id: str
       precio: number;
       cantidad: number;
       nota: string | null;
-    }>('SELECT id, id_producto, nombre, precio, cantidad, nota FROM pedido_items WHERE pedido_id = $1', [datos.id]);
+    }>('SELECT id, id_producto, nombre, precio, cantidad, nota FROM pedido_items WHERE pedido_id = $1 AND vigente = true', [datos.id]);
 
     return {
       id: pedido.id,
@@ -246,7 +246,7 @@ export async function confirmarPedido(
       precio: number;
       cantidad: number;
       nota: string | null;
-    }>('SELECT id_producto, nombre, precio, cantidad, nota FROM pedido_items WHERE pedido_id = $1', [datos.id]);
+    }>('SELECT id_producto, nombre, precio, cantidad, nota FROM pedido_items WHERE pedido_id = $1 AND vigente = true', [datos.id]);
     if (items.length === 0) throw new PedidoInvalidoError('un pedido sin ítems no se puede confirmar');
 
     const subtotal = items.reduce((suma, item) => suma + item.precio * item.cantidad, 0);
@@ -287,5 +287,151 @@ export async function confirmarPedido(
     });
 
     return { subtotal, descuento, total };
+  });
+}
+
+type TipoCambio = 'agregado' | 'quitado' | 'cantidad_cambiada';
+
+interface Cambio {
+  tipo: TipoCambio;
+  id_producto: string;
+  nombre: string;
+  cantidad?: number;
+  precio_unitario?: number;
+}
+
+/**
+ * Modifica un pedido ya enviado a cocina: agrega, quita o cambia la
+ * cantidad de ítems. Nada se borra — una línea tocada se marca
+ * `vigente = false` y, si corresponde, se agrega una nueva con
+ * `version` superior, conservando el historial completo. Publica
+ * `pedido.modificado` con lo que cambió y el nuevo total.
+ *
+ * `autorizadoPor` es el id del encargado que ya verificó su PIN fuera de
+ * este módulo (Pedidos no reimplementa la verificación de Identidad,
+ * CLAUDE.md regla 2) — se exige siempre, porque esta función solo opera
+ * sobre un pedido ya enviado ("en preparación", simplificado como
+ * `estado = 'enviado'`: ver la nota del ticket 25). Antes de confirmar,
+ * un pedido se sigue editando libremente con `agregarItem` (ticket 23).
+ */
+export async function modificarPedido(
+  pool: Pool,
+  datos: {
+    sedeId: string;
+    pedidoId: string;
+    autorizadoPor: string;
+    agregar?: { idProducto: string; cantidad: number; nota?: string }[];
+    quitar?: string[];
+    cambiarCantidad?: { itemId: string; cantidad: number }[];
+  },
+): Promise<{ totalNuevo: number }> {
+  if (!datos.autorizadoPor) {
+    throw new PedidoInvalidoError('se requiere autorización del encargado para modificar un pedido ya enviado a cocina');
+  }
+
+  return withSede(pool, datos.sedeId, async (client) => {
+    const { rows: pedidoRows } = await client.query<{ estado: string }>('SELECT estado FROM pedidos WHERE id = $1 FOR UPDATE', [
+      datos.pedidoId,
+    ]);
+    const pedido = pedidoRows[0];
+    if (!pedido) throw new PedidoInvalidoError('el pedido no existe en esta sede');
+    if (pedido.estado !== 'enviado') {
+      throw new PedidoInvalidoError('solo un pedido ya enviado a cocina se modifica con este flujo; uno en borrador se edita con agregarItem');
+    }
+
+    const cambios: Cambio[] = [];
+
+    for (const nuevo of datos.agregar ?? []) {
+      const producto = await obtenerProductoEspejo(client, { sedeId: datos.sedeId, idProducto: nuevo.idProducto });
+      if (!producto || !producto.disponible) {
+        throw new ProductoAgotadoError('el producto no está disponible para agregarlo a un pedido');
+      }
+      await client.query(
+        `INSERT INTO pedido_items (id, sede_id, pedido_id, id_producto, nombre, precio, cantidad, nota)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [randomUUID(), datos.sedeId, datos.pedidoId, nuevo.idProducto, producto.nombre, producto.precio, nuevo.cantidad, nuevo.nota ?? null],
+      );
+      cambios.push({
+        tipo: 'agregado',
+        id_producto: nuevo.idProducto,
+        nombre: producto.nombre,
+        cantidad: nuevo.cantidad,
+        precio_unitario: producto.precio,
+      });
+    }
+
+    for (const itemId of datos.quitar ?? []) {
+      const { rows } = await client.query<{ id_producto: string; nombre: string }>(
+        'SELECT id_producto, nombre FROM pedido_items WHERE id = $1 AND pedido_id = $2 AND vigente = true FOR UPDATE',
+        [itemId, datos.pedidoId],
+      );
+      const linea = rows[0];
+      if (!linea) continue; // ya no vigente o no existe: nada que quitar
+      await client.query('UPDATE pedido_items SET vigente = false WHERE id = $1', [itemId]);
+      cambios.push({ tipo: 'quitado', id_producto: linea.id_producto, nombre: linea.nombre });
+    }
+
+    for (const cambio of datos.cambiarCantidad ?? []) {
+      const { rows } = await client.query<{ id_producto: string; nombre: string; precio: number; version: number; nota: string | null }>(
+        'SELECT id_producto, nombre, precio, version, nota FROM pedido_items WHERE id = $1 AND pedido_id = $2 AND vigente = true FOR UPDATE',
+        [cambio.itemId, datos.pedidoId],
+      );
+      const linea = rows[0];
+      if (!linea) continue;
+      await client.query('UPDATE pedido_items SET vigente = false WHERE id = $1', [cambio.itemId]);
+      await client.query(
+        `INSERT INTO pedido_items (id, sede_id, pedido_id, id_producto, nombre, precio, cantidad, nota, version, vigente)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)`,
+        [
+          randomUUID(),
+          datos.sedeId,
+          datos.pedidoId,
+          linea.id_producto,
+          linea.nombre,
+          linea.precio,
+          cambio.cantidad,
+          linea.nota,
+          linea.version + 1,
+        ],
+      );
+      cambios.push({
+        tipo: 'cantidad_cambiada',
+        id_producto: linea.id_producto,
+        nombre: linea.nombre,
+        cantidad: cambio.cantidad,
+        precio_unitario: linea.precio,
+      });
+    }
+
+    if (cambios.length === 0) throw new PedidoInvalidoError('no hay cambios que aplicar');
+
+    const { rows: vigentes } = await client.query<{ precio: number; cantidad: number }>(
+      'SELECT precio, cantidad FROM pedido_items WHERE pedido_id = $1 AND vigente = true',
+      [datos.pedidoId],
+    );
+    const totalNuevo = vigentes.reduce((suma, item) => suma + item.precio * item.cantidad, 0);
+
+    await client.query('UPDATE pedidos SET total = $1, subtotal = $1 WHERE id = $2', [totalNuevo, datos.pedidoId]);
+
+    const contenido = contenidoPedidoModificado.parse({
+      id_pedido: datos.pedidoId,
+      cambios,
+      total_nuevo: totalNuevo,
+      autorizado_por: datos.autorizadoPor,
+    });
+
+    await appendToOutbox(client, {
+      id_evento: randomUUID(),
+      id_local: datos.sedeId,
+      tipo: pedidoModificado.tipo,
+      version: pedidoModificado.version,
+      ocurrido_en: new Date().toISOString(),
+      id_entidad: datos.pedidoId,
+      id_correlacion: randomUUID(),
+      actor: datos.autorizadoPor,
+      contenido,
+    });
+
+    return { totalNuevo };
   });
 }

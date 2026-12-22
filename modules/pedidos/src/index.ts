@@ -1,4 +1,11 @@
-export { pedidoCreado, contenidoPedidoCreado, pedidoConfirmado, contenidoPedidoConfirmado } from './eventos.js';
+export {
+  pedidoCreado,
+  contenidoPedidoCreado,
+  pedidoConfirmado,
+  contenidoPedidoConfirmado,
+  pedidoModificado,
+  contenidoPedidoModificado,
+} from './eventos.js';
 export { obtenerCuandoPasaACocina, establecerCuandoPasaACocina, type CuandoPasaACocina } from './parametros.js';
 export {
   aplicarProductoCreado,
@@ -15,6 +22,7 @@ export {
   agregarItem,
   obtenerPedido,
   confirmarPedido,
+  modificarPedido,
   PedidoInvalidoError,
   ProductoAgotadoError,
   type DatosNuevoPedido,

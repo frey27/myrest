@@ -66,3 +66,34 @@ export const pedidoConfirmado = defineEvent({
     },
   },
 });
+
+const cambioPedidoModificado = z.object({
+  tipo: z.enum(['agregado', 'quitado', 'cantidad_cambiada']),
+  id_producto: z.string().uuid(),
+  nombre: z.string().min(1),
+  cantidad: z.number().int().positive().optional(),
+  precio_unitario: z.number().int().nonnegative().optional(),
+});
+
+export const contenidoPedidoModificado = z.object({
+  id_pedido: z.string().uuid(),
+  cambios: z.array(cambioPedidoModificado).min(1),
+  total_nuevo: z.number().int().nonnegative(),
+  autorizado_por: z.string().uuid().optional(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Pedidos). */
+export const pedidoModificado = defineEvent({
+  tipo: 'pedido.modificado',
+  version: 1,
+  contenido: contenidoPedidoModificado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_pedido: '99999999-9999-4999-8999-999999999999',
+      cambios: [{ tipo: 'agregado', id_producto: '66666666-6666-4666-8666-666666666666', nombre: 'Gaseosa 1L', cantidad: 1, precio_unitario: 1000 }],
+      total_nuevo: 8100,
+      autorizado_por: '55555555-5555-4555-8555-555555555555',
+    },
+  },
+});
