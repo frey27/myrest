@@ -15,6 +15,7 @@ import {
   PinIncorrectoError,
   PinFormatoInvalidoError,
 } from './pin.js';
+import { establecerParametro } from './parametros.js';
 import { contenidoSesionIniciada, contenidoPinBloqueado } from './eventos.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
@@ -89,9 +90,10 @@ test('tras el máximo de intentos fallidos configurado, se bloquea y publica pin
   const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
   await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+  await establecerParametro(appPool, { sedeId, clave: 'intentos_pin', valor: 2 });
 
-  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 2 }), PinIncorrectoError);
-  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 2 }), PinBloqueadoError);
+  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }), PinIncorrectoError);
+  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }), PinBloqueadoError);
 
   const { rows } = await workerPool.query<{ contenido: unknown }>(
     'SELECT contenido FROM outbox_eventos WHERE id_entidad = $1 AND tipo = $2',
@@ -107,9 +109,10 @@ test('una vez bloqueado, ni siquiera el PIN correcto abre sesión', async () => 
   const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
   await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+  await establecerParametro(appPool, { sedeId, clave: 'intentos_pin', valor: 1 });
 
-  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 1 }), PinBloqueadoError);
-  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '1234' }, { maxIntentos: 1 }), PinBloqueadoError);
+  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }), PinBloqueadoError);
+  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '1234' }), PinBloqueadoError);
 });
 
 test('el bloqueo es por (usuario, terminal): otra terminal del mismo usuario sigue funcionando', async () => {
@@ -118,8 +121,9 @@ test('el bloqueo es por (usuario, terminal): otra terminal del mismo usuario sig
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
   await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
   await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-2' });
+  await establecerParametro(appPool, { sedeId, clave: 'intentos_pin', valor: 1 });
 
-  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 1 }), PinBloqueadoError);
+  await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }), PinBloqueadoError);
 
   await assert.doesNotReject(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-2', idUsuario, pin: '1234' }));
 });
@@ -131,9 +135,10 @@ test('el bloqueo es por (usuario, terminal): no se puede bloquear a otro usuario
   const { id: otroUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-2', idProveedorIdentidad: 'proveedor-y' });
   await asignarPin(appPool, { sedeId, idUsuario: otroUsuario, pin: '5678' });
   await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+  await establecerParametro(appPool, { sedeId, clave: 'intentos_pin', valor: 1 });
 
   await assert.rejects(
-    () => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario: usuarioAtacado, pin: '0000' }, { maxIntentos: 1 }),
+    () => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario: usuarioAtacado, pin: '0000' }),
     PinBloqueadoError,
   );
 
@@ -208,12 +213,13 @@ test('intentos concurrentes sobre la misma (usuario, terminal) no permiten "gana
   const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
   await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+  await establecerParametro(appPool, { sedeId, clave: 'intentos_pin', valor: 3 });
 
   // 5 intentos incorrectos a la vez con máximo 3: si no se serializaran por
   // fila, varios podrían leer "no bloqueado" antes de que cualquiera
   // confirmara el bloqueo, y el conteo final podría no reflejar los 5.
   const resultados = await Promise.allSettled(
-    Array.from({ length: 5 }, () => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 3 })),
+    Array.from({ length: 5 }, () => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' })),
   );
   assert.ok(resultados.every((r) => r.status === 'rejected'));
 

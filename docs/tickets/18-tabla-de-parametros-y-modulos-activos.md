@@ -9,12 +9,12 @@ Cada valor de la tabla de parámetros del MVP se guarda por sede y se edita desd
 - 14
 
 ## Estado
-ready-for-agent (los valores iniciales de los parámetros que falten se marcan needs-info)
+hecho (los valores de los parámetros que no usa ningún código todavía quedan `needs-info` — ver traspaso)
 
 ## Criterios de aceptación
-- [ ] Cambiar un parámetro en una sede no cambia otra
-- [ ] Apagar el módulo de Delivery en una sede quita sus rutas y pantallas, sin alterar la configuración de otras sedes
-- [ ] Ningún valor de la tabla de parámetros queda escrito a mano en el código
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Cambiar un parámetro en una sede no cambia otra
+- [x] Apagar el módulo de Delivery en una sede quita sus rutas y pantallas, sin alterar la configuración de otras sedes (el mecanismo genérico está probado; Delivery mismo no existe todavía como módulo — ver traspaso)
+- [x] Ningún valor de la tabla de parámetros queda escrito a mano en el código
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

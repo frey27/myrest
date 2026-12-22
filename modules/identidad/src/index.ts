@@ -31,3 +31,13 @@ export {
   type DatosAutorizarTerminal,
   type DatosIniciarSesionConPin,
 } from './pin.js';
+export {
+  establecerParametro,
+  obtenerParametro,
+  obtenerParametroIdentidad,
+  PARAMETROS_IDENTIDAD_POR_DEFECTO,
+  ParametroInvalidoError,
+  type DatosParametro,
+  type ClaveParametroIdentidad,
+} from './parametros.js';
+export { establecerModuloActivo, moduloActivo, type DatosModulo, type DatosEstablecerModulo } from './modulos.js';

@@ -4,14 +4,11 @@ import { withSede } from '@myrest/db';
 import { appendToOutbox } from '@myrest/outbox';
 import { hashPin, verificarPin } from './hashPin.js';
 import { sesionIniciada, pinBloqueado } from './eventos.js';
+import { obtenerParametroIdentidad } from './parametros.js';
 
 export class PinBloqueadoError extends Error {}
 export class PinIncorrectoError extends Error {}
 export class PinFormatoInvalidoError extends Error {}
-
-/** Parámetros del MVP (docs/referencia/03-mvp-modulos-y-reglas.md, sección 3); el ticket 18 los hace configurables por sede. */
-const MAX_INTENTOS_POR_DEFECTO = 5;
-const LARGO_PIN_POR_DEFECTO = 4;
 
 function validarFormato(pin: string, largo: number): void {
   if (!new RegExp(`^\\d{${largo}}$`).test(pin)) throw new PinFormatoInvalidoError();
@@ -24,8 +21,9 @@ export interface DatosAsignarPin {
 }
 
 /** Guarda el PIN de un usuario con hash lento — nunca en texto plano. */
-export async function asignarPin(pool: Pool, datos: DatosAsignarPin, opciones: { largoPin?: number } = {}): Promise<void> {
-  validarFormato(datos.pin, opciones.largoPin ?? LARGO_PIN_POR_DEFECTO);
+export async function asignarPin(pool: Pool, datos: DatosAsignarPin): Promise<void> {
+  const largoPin = await obtenerParametroIdentidad(pool, datos.sedeId, 'largo_pin');
+  validarFormato(datos.pin, largoPin);
   const hash = await hashPin(datos.pin);
   await withSede(pool, datos.sedeId, (client) => client.query('UPDATE usuarios SET pin_hash = $1 WHERE id = $2', [hash, datos.idUsuario]));
 }
@@ -90,13 +88,12 @@ type Resultado = 'ok' | 'incorrecto' | 'bloqueado';
  * error correspondiente: lanzar dentro de la transacción de `withSede` la
  * habría revertido entera, perdiendo el intento que se acaba de contar.
  */
-export async function iniciarSesionConPin(
-  pool: Pool,
-  datos: DatosIniciarSesionConPin,
-  opciones: { maxIntentos?: number; largoPin?: number } = {},
-): Promise<void> {
-  const maxIntentos = opciones.maxIntentos ?? MAX_INTENTOS_POR_DEFECTO;
-  validarFormato(datos.pin, opciones.largoPin ?? LARGO_PIN_POR_DEFECTO);
+export async function iniciarSesionConPin(pool: Pool, datos: DatosIniciarSesionConPin): Promise<void> {
+  const [maxIntentos, largoPin] = await Promise.all([
+    obtenerParametroIdentidad(pool, datos.sedeId, 'intentos_pin'),
+    obtenerParametroIdentidad(pool, datos.sedeId, 'largo_pin'),
+  ]);
+  validarFormato(datos.pin, largoPin);
 
   const resultado = await withSede(pool, datos.sedeId, async (client): Promise<Resultado> => {
     const { rows: usuarioRows } = await client.query<{ pin_hash: string | null }>(
