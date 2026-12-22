@@ -9,12 +9,12 @@ Se crea una sede y su usuario dueño con Identity Platform y verificación en do
 - 08
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Una sede nueva queda aislada de las demás desde su creación
-- [ ] El dueño no puede completar el acceso sin 2FA activo en Identity Platform
-- [ ] Se publica `local.creado` con su ficha en el catálogo de eventos
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Una sede nueva queda aislada de las demás desde su creación
+- [x] El dueño no puede completar el acceso sin 2FA activo en Identity Platform
+- [x] Se publica `local.creado` con su ficha en el catálogo de eventos
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita
