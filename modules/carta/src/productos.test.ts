@@ -6,7 +6,7 @@ import { Pool } from 'pg';
 import { readFileSync } from 'node:fs';
 import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
 import { crearCategoria } from './categorias.js';
-import { crearProducto, actualizarProducto, obtenerProducto, ProductoInvalidoError } from './productos.js';
+import { crearProducto, actualizarProducto, obtenerProducto, listarProductos, ProductoInvalidoError } from './productos.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
 const dbPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'db');
@@ -263,4 +263,43 @@ test('los acompañamientos referencian otros productos de la misma sede', async 
 
   const detalle = await obtenerProducto(appPool, { sedeId, id });
   assert.deepEqual(detalle?.acompanamientoIds, [papas.id]);
+});
+
+test('listar productos de otra sede no devuelve nada', async () => {
+  const sedeId = randomUUID();
+  const otraSede = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+
+  const productos = await listarProductos(appPool, { sedeId: otraSede });
+
+  assert.deepEqual(productos, []);
+});
+
+test('buscar por nombre filtra la lista sin importar mayúsculas', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  await crearProducto(appPool, { sedeId, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
+
+  const productos = await listarProductos(appPool, { sedeId, buscar: 'POLLO' });
+
+  assert.equal(productos.length, 1);
+  assert.equal(productos[0]?.nombre, '1 pollo');
+});
+
+test('listar sin filtro trae todos los productos de la sede, ordenados por nombre', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  await crearProducto(appPool, { sedeId, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
+  await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+
+  const productos = await listarProductos(appPool, { sedeId });
+
+  assert.deepEqual(
+    productos.map((p) => p.nombre),
+    ['1 pollo', 'Gaseosa 1L'],
+  );
+  assert.equal(productos[0]?.precio, 7100);
+  assert.equal(productos[0]?.estado, 'activo');
 });

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { createPool, withSede, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
-import { crearUsuario, desactivarUsuario } from './usuarios.js';
+import { crearUsuario, desactivarUsuario, listarUsuariosActivos } from './usuarios.js';
 import { crearRol } from './roles.js';
 import { perteneceASede } from './sesion.js';
 import { verificarPermiso, SinPermisoError } from './permisos.js';
@@ -121,4 +121,21 @@ test('desactivar a un usuario no afecta a otro de la misma sede', async () => {
   await desactivarUsuario(appPool, { sedeId, idUsuario: idUsuario1 });
 
   assert.equal(await perteneceASede(appPool, { sedeId, idUsuario: idUsuario2 }), true);
+});
+
+test('listar usuarios activos no incluye a los desactivados ni a los de otra sede', async () => {
+  const sedeId = await crearSede();
+  const otraSede = await crearSede();
+  const { id: idUsuario1 } = await crearUsuario(appPool, { sedeId, alias: 'mozo-1', idProveedorIdentidad: 'proveedor-x' });
+  const { id: idUsuario2 } = await crearUsuario(appPool, { sedeId, alias: 'mozo-2', idProveedorIdentidad: 'proveedor-y' });
+  await crearUsuario(appPool, { sedeId: otraSede, alias: 'de-otra-sede', idProveedorIdentidad: 'proveedor-z' });
+  await desactivarUsuario(appPool, { sedeId, idUsuario: idUsuario2 });
+
+  const usuarios = await listarUsuariosActivos(appPool, sedeId);
+
+  assert.deepEqual(
+    usuarios.map((u) => u.id).sort(),
+    [idUsuario1].sort(),
+  );
+  assert.equal(usuarios[0]?.alias, 'mozo-1');
 });

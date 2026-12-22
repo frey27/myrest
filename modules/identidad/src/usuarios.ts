@@ -34,6 +34,14 @@ export async function crearUsuario(pool: Pool, datos: DatosNuevoUsuario): Promis
   return { id };
 }
 
+/** Usuarios activos de la sede, para la pantalla "quién soy" (sin login real todavía). */
+export async function listarUsuariosActivos(pool: Pool, sedeId: string): Promise<{ id: string; alias: string }[]> {
+  const { rows } = await withSede(pool, sedeId, (client) =>
+    client.query<{ id: string; alias: string }>('SELECT id, alias FROM usuarios WHERE activo = true ORDER BY alias'),
+  );
+  return rows;
+}
+
 /**
  * Desactiva un usuario (nunca se borra, regla 7 de la sección 3) y publica
  * `usuario.desactivado` en la misma transacción. No cierra por sí sola

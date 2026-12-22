@@ -1,7 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import cors from '@fastify/cors';
 import type { Pool } from 'pg';
-import { perteneceASede, verificarPermiso, SinPermisoError } from '@myrest/identidad';
-import { actualizarProducto, marcarAgotado, reponerProducto, ProductoInvalidoError } from '@myrest/carta';
+import { perteneceASede, verificarPermiso, listarUsuariosActivos, SinPermisoError } from '@myrest/identidad';
+import { actualizarProducto, marcarAgotado, reponerProducto, listarProductos, ProductoInvalidoError } from '@myrest/carta';
 import { crearPedido, agregarItem, confirmarPedido, PedidoInvalidoError, ProductoAgotadoError } from '@myrest/pedidos';
 
 declare module 'fastify' {
@@ -40,10 +41,37 @@ function codigoDeError(error: unknown): number | undefined {
 export function crearServidorApi(pool: Pool): FastifyInstance {
   const app = Fastify();
 
+  // apps/web corre en otro origen (otro puerto) incluso en el mismo
+  // equipo; sin esto el navegador bloquea toda petición desde la pantalla
+  // antes de que llegue aquí. Configurable porque el origen cambia entre
+  // desarrollo local, pruebas e2e y producción.
+  void app.register(cors, {
+    origin: process.env.CORS_ORIGIN ?? 'http://localhost:3100',
+    methods: ['GET', 'POST', 'PATCH'],
+    allowedHeaders: ['content-type', 'x-sede-id', 'x-usuario-id'],
+  });
+
   app.get('/salud', async () => ({ estado: 'ok' }));
 
+  // Sin pantalla de login todavía (Identity Platform, más adelante): esta
+  // ruta solo necesita saber la sede (fija por terminal) para listar a
+  // quién elegir en la pantalla "quién soy" — por eso es la única, aparte
+  // de /salud, que no exige también x-usuario-id.
+  app.get('/usuarios', async (request, reply) => {
+    const sedeIdCrudo = request.headers['x-sede-id'];
+    if (typeof sedeIdCrudo !== 'string') {
+      return reply.code(401).send({ error: 'falta la cabecera x-sede-id' });
+    }
+    const sedeId = normalizarId(sedeIdCrudo);
+    if (!esUuidCanonico(sedeId)) {
+      return reply.code(401).send({ error: 'x-sede-id no tiene forma de UUID válida' });
+    }
+    const usuarios = await listarUsuariosActivos(pool, sedeId);
+    return reply.code(200).send(usuarios);
+  });
+
   app.addHook('preHandler', async (request, reply) => {
-    if (request.url === '/salud') return;
+    if (request.url === '/salud' || request.url === '/usuarios') return;
 
     const sedeIdCrudo = request.headers['x-sede-id'];
     const idUsuarioCrudo = request.headers['x-usuario-id'];
@@ -74,6 +102,15 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
   async function exigirPermiso(request: { sedeId: string; idUsuario: string }, permiso: string): Promise<void> {
     await verificarPermiso(pool, { sedeId: request.sedeId, idUsuario: request.idUsuario, permiso });
   }
+
+  // Lectura simple (ver la carta): cualquier usuario activo de la sede la
+  // necesita para hacer su trabajo (cajero, mesero, cocina), no solo quien
+  // puede editarla — por eso no exige un permiso aparte, a diferencia de
+  // las rutas que escriben.
+  app.get<{ Querystring: { buscar?: string } }>('/productos', async (request, reply) => {
+    const productos = await listarProductos(pool, { sedeId: request.sedeId, buscar: request.query.buscar });
+    return reply.code(200).send(productos);
+  });
 
   app.patch<{ Params: { id: string }; Body: { nombre?: string; precio?: number; idCategoria?: string; afectaIgv?: boolean } }>(
     '/productos/:id',

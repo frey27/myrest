@@ -291,6 +291,35 @@ export async function actualizarProducto(
 }
 
 /** Lee el detalle completo de un producto de la sede, o `undefined` si no existe en ella. */
+export interface ProductoResumen {
+  id: string;
+  codigo: number;
+  nombre: string;
+  precio: number;
+  idCategoria: string;
+  estado: EstadoProducto;
+}
+
+/** Lista para pantallas (editor de carta, toma de pedidos): sin variantes/extras/componentes, solo lo que una lista necesita. */
+export async function listarProductos(pool: Pool, datos: { sedeId: string; buscar?: string }): Promise<ProductoResumen[]> {
+  return withSede(pool, datos.sedeId, async (client) => {
+    const { rows } = await client.query<{
+      id: string;
+      codigo: number;
+      nombre: string;
+      precio: number;
+      id_categoria: string;
+      estado: EstadoProducto;
+    }>(
+      datos.buscar
+        ? 'SELECT id, codigo, nombre, precio, id_categoria, estado FROM productos WHERE nombre ILIKE $1 ORDER BY nombre'
+        : 'SELECT id, codigo, nombre, precio, id_categoria, estado FROM productos ORDER BY nombre',
+      datos.buscar ? [`%${datos.buscar}%`] : [],
+    );
+    return rows.map((r) => ({ id: r.id, codigo: r.codigo, nombre: r.nombre, precio: r.precio, idCategoria: r.id_categoria, estado: r.estado }));
+  });
+}
+
 export async function obtenerProducto(pool: Pool, datos: { sedeId: string; id: string }): Promise<ProductoDetalle | undefined> {
   return withSede(pool, datos.sedeId, async (client) => {
     const { rows } = await client.query<{

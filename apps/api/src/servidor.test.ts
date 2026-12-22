@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 import { readFileSync } from 'node:fs';
 import { createPool, runMigrations, ensurePostgres, withSede, type EphemeralPostgres } from '@myrest/db';
 import { crearUsuario, crearRol } from '@myrest/identidad';
+import { crearCategoria as crearCategoriaCarta, crearProducto as crearProductoCarta } from '@myrest/carta';
 import { aplicarProductoCreado } from '@myrest/pedidos';
 import { crearServidorApi } from './servidor.js';
 import type { FastifyInstance } from 'fastify';
@@ -61,7 +62,9 @@ async function crearSede(): Promise<string> {
 
 /** Usuario con un rol que tiene todos los permisos que las rutas de este ticket exigen. */
 async function crearUsuarioActivo(sedeId: string): Promise<string> {
-  const { id: idRol } = await crearRol(appPool, { sedeId, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido'] });
+  // nombre único: el rol es (sede_id, nombre) único, y algunas pruebas
+  // crean más de un usuario activo en la misma sede.
+  const { id: idRol } = await crearRol(appPool, { sedeId, nombre: `cajero-${randomUUID()}`, permisos: ['editar_carta', 'tomar_pedido'] });
   const { id } = await crearUsuario(appPool, { sedeId, alias: 'Cajero', idProveedorIdentidad: randomUUID(), idRol });
   return id;
 }
@@ -292,4 +295,51 @@ test('marcar agotado y reponer un producto por HTTP', async () => {
 
   const repuesto = await app.inject({ method: 'POST', url: `/productos/${idProductoCarta}/reponer`, headers, payload: {} });
   assert.equal(repuesto.statusCode, 204);
+});
+
+test('listar productos por HTTP, con búsqueda', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const { id: idCategoria } = await crearCategoriaCarta(appPool, { sedeId, nombre: 'Pollo a la brasa' });
+  await crearProductoCarta(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  await crearProductoCarta(appPool, { sedeId, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
+
+  const todos = await app.inject({ method: 'GET', url: '/productos', headers });
+  assert.equal(todos.statusCode, 200);
+  assert.equal(todos.json().length, 2);
+
+  const filtrados = await app.inject({ method: 'GET', url: '/productos?buscar=pollo', headers });
+  assert.equal(filtrados.statusCode, 200);
+  assert.equal(filtrados.json().length, 1);
+  assert.equal(filtrados.json()[0].nombre, '1 pollo');
+});
+
+test('listar usuarios por HTTP solo necesita x-sede-id (pantalla "quién soy")', async () => {
+  const sedeId = await crearSede();
+  await crearUsuarioActivo(sedeId);
+  await crearUsuarioActivo(sedeId);
+
+  const sinCabecera = await app.inject({ method: 'GET', url: '/usuarios' });
+  assert.equal(sinCabecera.statusCode, 401);
+
+  const respuesta = await app.inject({ method: 'GET', url: '/usuarios', headers: { 'x-sede-id': sedeId } });
+  assert.equal(respuesta.statusCode, 200);
+  assert.equal(respuesta.json().length, 2);
+});
+
+test('el preflight de CORS permite PATCH desde apps/web, no solo GET/POST', async () => {
+  const respuesta = await app.inject({
+    method: 'OPTIONS',
+    url: '/productos/00000000-0000-0000-0000-000000000000',
+    headers: {
+      origin: 'http://localhost:3100',
+      'access-control-request-method': 'PATCH',
+      'access-control-request-headers': 'content-type,x-sede-id,x-usuario-id',
+    },
+  });
+
+  assert.equal(respuesta.statusCode, 204);
+  assert.match(respuesta.headers['access-control-allow-methods'] as string, /PATCH/);
 });

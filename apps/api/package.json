@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p .",
+    "start": "node dist/main.js",
     "test": "tsc -p . && node --test dist/servidor.test.js",
     "lint": "eslint src"
   },
   "dependencies": {
+    "@fastify/cors": "^11.4.3",
     "@myrest/carta": "*",
     "@myrest/db": "*",
     "@myrest/identidad": "*",

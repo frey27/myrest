@@ -2,6 +2,8 @@ node_modules/
 dist/
 *.tsbuildinfo
 .next/
+tests/e2e/test-results/
+tests/e2e/.seed.json
 .env
 .env.*
 !.env.example

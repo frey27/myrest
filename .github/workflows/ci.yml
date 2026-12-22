@@ -32,6 +32,11 @@ jobs:
 
       - run: npm ci
 
+      # Solo tests/e2e (Playwright) necesita un navegador real; el resto
+      # del proyecto prueba contra la API/Postgres directamente.
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests/e2e
+
       - run: npm run build
 
       # Arquitectura (límites entre módulos) y contratos van dentro de

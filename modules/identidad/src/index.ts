@@ -18,7 +18,7 @@ export { altaDeSedeYDueno, type DatosAltaSede } from './altaSede.js';
 export { crearRol, actualizarPermisosDeRol, asignarRol, type DatosNuevoRol } from './roles.js';
 export { verificarPermiso, SinPermisoError } from './permisos.js';
 export { perteneceASede } from './sesion.js';
-export { crearUsuario, desactivarUsuario, type DatosNuevoUsuario } from './usuarios.js';
+export { crearUsuario, desactivarUsuario, listarUsuariosActivos, type DatosNuevoUsuario } from './usuarios.js';
 export {
   asignarPin,
   autorizarTerminal,

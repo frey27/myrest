@@ -1,18 +1,30 @@
 // Un solo comando (`npm run dev:up`) levanta Postgres + el emulador de
-// Pub/Sub y deja la base lista con datos de ejemplo de dos sedes
-// (docs/tickets/06-entorno-local-de-desarrollo.md).
+// Pub/Sub y deja la base lista con la sede piloto real: categorías,
+// productos y dos usuarios (para la pantalla "quién soy", ticket 32).
+// Idempotente: si la sede piloto ya existe, no vuelve a sembrar nada.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { createPool, withSede, runMigrations } from '@myrest/db';
+import { crearRol, crearUsuario, listarUsuariosActivos } from '@myrest/identidad';
+import { crearCategoria, crearProducto, listarProductos } from '@myrest/carta';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dbPkg = path.join(here, '..', 'packages', 'db');
+const outboxPkg = path.join(here, '..', 'packages', 'outbox');
+const idempotencyPkg = path.join(here, '..', 'packages', 'idempotency');
+const identidadPkg = path.join(here, '..', 'modules', 'identidad');
+const cartaPkg = path.join(here, '..', 'modules', 'carta');
+const pedidosPkg = path.join(here, '..', 'modules', 'pedidos');
 
 const HOST = 'localhost';
 const PORT = 5433;
 const DATABASE = 'myrest_dev';
+
+// Id fijo: así `dev:up` es idempotente y `apps/web` puede apuntar a esta
+// misma sede por variable de entorno mientras no exista login real.
+const SEDE_ID = '11111111-1111-1111-1111-111111111111';
 
 const superPool = new Pool({ host: HOST, port: PORT, database: DATABASE, user: 'postgres', password: 'postgres' });
 await superPool.query(readFileSync(path.join(dbPkg, 'sql', 'bootstrap.sql'), 'utf8'));
@@ -25,36 +37,50 @@ const migratorPool = createPool({
   user: 'myrest_migrator',
   password: 'myrest_migrator_local',
 });
-const applied = await runMigrations(migratorPool, path.join(dbPkg, 'test-fixtures', 'migrations'));
+const applied = (
+  await Promise.all(
+    [outboxPkg, idempotencyPkg, identidadPkg, cartaPkg, pedidosPkg].map((pkg) =>
+      runMigrations(migratorPool, path.join(pkg, 'migrations')),
+    ),
+  )
+).flat();
 await migratorPool.end();
 
-const appPool = createPool({
-  host: HOST,
-  port: PORT,
-  database: DATABASE,
-  user: 'myrest_app',
-  password: 'myrest_app_local',
-});
+const appPool = createPool({ host: HOST, port: PORT, database: DATABASE, user: 'myrest_app', password: 'myrest_app_local' });
 
-// Dos sedes de ejemplo. No hay todavía una tabla real de "sedes" (la crea
-// el ticket 13); estas son filas de la tabla de prueba del patrón RLS del
-// ticket 03, para poder desarrollar y probar aislamiento multi-sede ya.
-const sedes = [
-  { id: '11111111-1111-1111-1111-111111111111', nombre: 'Las Nieves (piloto)' },
-  { id: '22222222-2222-2222-2222-222222222222', nombre: 'Sede de ejemplo 2' },
-];
+const { rows: existente } = await withSede(appPool, SEDE_ID, (client) => client.query('SELECT 1 FROM sedes WHERE id = $1', [SEDE_ID]));
 
-for (const sede of sedes) {
-  await withSede(appPool, sede.id, (client) =>
-    client.query(
-      'INSERT INTO smoke.items (sede_id, valor) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-      [sede.id, sede.nombre],
-    ),
+if (existente.length > 0) {
+  console.log('La sede piloto ya existía, no se vuelve a sembrar.');
+} else {
+  await withSede(appPool, SEDE_ID, (client) =>
+    client.query('INSERT INTO sedes (id, nombre, zona_horaria) VALUES ($1, $2, $3)', [SEDE_ID, 'Las Nieves (piloto)', 'America/Lima']),
   );
+
+  const { id: idRol } = await crearRol(appPool, { sedeId: SEDE_ID, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido'] });
+  for (const alias of ['Mozo 1', 'Cajera']) {
+    await crearUsuario(appPool, { sedeId: SEDE_ID, alias, idProveedorIdentidad: `dev-seed-${alias}`, idRol });
+  }
+
+  const { id: idCategoria } = await crearCategoria(appPool, { sedeId: SEDE_ID, nombre: 'Pollo a la brasa' });
+  const productos = [
+    { nombre: '1 pollo', precio: 7100 },
+    { nombre: '½ pollo', precio: 4100 },
+    { nombre: '¼ de pollo', precio: 2100 },
+    { nombre: 'Gaseosa 1.5L', precio: 1000 },
+  ];
+  for (const producto of productos) {
+    await crearProducto(appPool, { sedeId: SEDE_ID, idCategoria, ...producto });
+  }
 }
+
+const usuarios = await listarUsuariosActivos(appPool, SEDE_ID);
+const totalProductos = (await listarProductos(appPool, { sedeId: SEDE_ID })).length;
 await appPool.end();
 
 console.log(`Migraciones aplicadas: ${applied.length ? applied.join(', ') : '(ninguna nueva)'}`);
-console.log('Sedes de ejemplo:');
-for (const sede of sedes) console.log(`  ${sede.id}  ${sede.nombre}`);
+console.log(`Sede piloto: ${SEDE_ID} (Las Nieves) — ${totalProductos} productos`);
+console.log('Usuarios (pantalla "quién soy"):');
+for (const usuario of usuarios) console.log(`  ${usuario.id}  ${usuario.alias}`);
 console.log(`Postgres listo en ${HOST}:${PORT}/${DATABASE} (usuarios: myrest_app / myrest_migrator).`);
+console.log(`\napps/web necesita NEXT_PUBLIC_SEDE_ID=${SEDE_ID} y apps/api apuntando a este mismo Postgres.`);

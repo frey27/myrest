@@ -1,0 +1,17 @@
+{
+  "name": "@myrest/tests-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "pretest": "node setup-db.mjs",
+    "test": "node run-tests.mjs",
+    "lint": "eslint specs setup-db.mjs teardown-db.mjs run-tests.mjs seed-file.mjs playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@myrest/db": "*",
+    "@myrest/identidad": "*",
+    "@myrest/carta": "*"
+  }
+}
