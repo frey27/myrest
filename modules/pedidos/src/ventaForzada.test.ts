@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import { readFileSync } from 'node:fs';
 import { createPool, runMigrations, ensurePostgres, withSede, type EphemeralPostgres } from '@myrest/db';
-import { aplicarProductoCreado, aplicarProductoAgotado } from './espejoProductos.js';
+import { aplicarProductoCreado, aplicarProductoActualizado, aplicarProductoAgotado } from './espejoProductos.js';
 import { crearPedido, agregarItem, agregarItemForzado, ProductoAgotadoError, PedidoInvalidoError } from './pedidos.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
@@ -85,6 +85,41 @@ test('un producto que no está agotado no se puede "forzar": se dirige a agregar
     id_evento: randomUUID(),
     id_local: sedeId,
     contenido: { id_producto: idProducto, nombre: '1 pollo', precio: 7100, activo: true },
+  });
+  const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario: idMesero, claveIdempotencia: randomUUID() });
+
+  await assert.rejects(
+    () =>
+      agregarItemForzado(appPool, {
+        sedeId,
+        pedidoId: idPedido,
+        idProducto,
+        cantidad: 1,
+        idUsuario: idMesero,
+        autorizadoPorEncargado: idEncargado,
+      }),
+    PedidoInvalidoError,
+  );
+});
+
+test('un producto oculto (no agotado) no se puede "forzar": el dueño lo retiró por otra razón', async () => {
+  const sedeId = randomUUID();
+  const idMesero = randomUUID();
+  const idEncargado = randomUUID();
+  const idProducto = randomUUID();
+  await aplicarProductoCreado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto, nombre: '1 pollo', precio: 7100, activo: true },
+  });
+  // Carta no publica producto.agotado para esto: ocultar un producto es
+  // producto.actualizado con activo:false, la misma señal binaria que
+  // usaría cualquier otro "no disponible". Si agregarItemForzado solo
+  // mirara esa señal mezclada, confundiría oculto con agotado.
+  await aplicarProductoActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto, nombre: '1 pollo', precio: 7100, activo: false },
   });
   const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario: idMesero, claveIdempotencia: randomUUID() });
 

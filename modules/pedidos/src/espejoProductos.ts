@@ -39,18 +39,22 @@ async function enTransaccion<T>(pool: Pool, fn: (client: PoolClient) => Promise<
 
 async function upsertEspejo(
   client: PoolClient,
-  datos: { sedeId: string; idProducto: string; nombre: string; precio: number; disponible: boolean },
+  datos: { sedeId: string; idProducto: string; nombre: string; precio: number; activo: boolean },
 ): Promise<void> {
+  // "agotado" no se toca aquí: producto.creado/actualizado no lo conocen
+  // (Carta solo distingue oculto de agotado en sus eventos dedicados
+  // producto.agotado/producto.repuesto). En el alta queda en su valor por
+  // defecto (false); en una actualización, conserva lo que ya tenía.
   await client.query(
-    `INSERT INTO productos_espejo (sede_id, id_producto, nombre, precio, disponible, actualizado_en)
+    `INSERT INTO productos_espejo (sede_id, id_producto, nombre, precio, activo, actualizado_en)
      VALUES ($1, $2, $3, $4, $5, now())
      ON CONFLICT (sede_id, id_producto)
-     DO UPDATE SET nombre = $3, precio = $4, disponible = $5, actualizado_en = now()`,
-    [datos.sedeId, datos.idProducto, datos.nombre, datos.precio, datos.disponible],
+     DO UPDATE SET nombre = $3, precio = $4, activo = $5, actualizado_en = now()`,
+    [datos.sedeId, datos.idProducto, datos.nombre, datos.precio, datos.activo],
   );
 }
 
-/** Aplica `producto.creado`: dado de alta en el espejo, disponible según `activo`. */
+/** Aplica `producto.creado`: dado de alta en el espejo, activo según el evento. */
 export async function aplicarProductoCreado(pool: Pool, evento: EventoProductoCreadoOActualizado): Promise<void> {
   await enTransaccion(pool, (client) =>
     consumeOnce(client, CONSUMIDOR, evento.id_evento, () =>
@@ -59,13 +63,13 @@ export async function aplicarProductoCreado(pool: Pool, evento: EventoProductoCr
         idProducto: evento.contenido.id_producto,
         nombre: evento.contenido.nombre,
         precio: evento.contenido.precio,
-        disponible: evento.contenido.activo,
+        activo: evento.contenido.activo,
       }),
     ),
   );
 }
 
-/** Aplica `producto.actualizado`: refresca nombre, precio y disponibilidad. */
+/** Aplica `producto.actualizado`: refresca nombre, precio y si sigue activo (visible en la carta). */
 export async function aplicarProductoActualizado(pool: Pool, evento: EventoProductoCreadoOActualizado): Promise<void> {
   await enTransaccion(pool, (client) =>
     consumeOnce(client, CONSUMIDOR, evento.id_evento, () =>
@@ -74,17 +78,17 @@ export async function aplicarProductoActualizado(pool: Pool, evento: EventoProdu
         idProducto: evento.contenido.id_producto,
         nombre: evento.contenido.nombre,
         precio: evento.contenido.precio,
-        disponible: evento.contenido.activo,
+        activo: evento.contenido.activo,
       }),
     ),
   );
 }
 
-/** Aplica `producto.agotado`: el producto deja de estar disponible para vender. */
+/** Aplica `producto.agotado`: el producto se queda sin stock (distinto de estar oculto). */
 export async function aplicarProductoAgotado(pool: Pool, evento: EventoProductoAgotadoORepuesto): Promise<void> {
   await enTransaccion(pool, (client) =>
     consumeOnce(client, CONSUMIDOR, evento.id_evento, () =>
-      client.query('UPDATE productos_espejo SET disponible = false, actualizado_en = now() WHERE sede_id = $1 AND id_producto = $2', [
+      client.query('UPDATE productos_espejo SET agotado = true, actualizado_en = now() WHERE sede_id = $1 AND id_producto = $2', [
         evento.id_local,
         evento.contenido.id_producto,
       ]),
@@ -92,11 +96,11 @@ export async function aplicarProductoAgotado(pool: Pool, evento: EventoProductoA
   );
 }
 
-/** Aplica `producto.repuesto`: el producto vuelve a estar disponible para vender. */
+/** Aplica `producto.repuesto`: el producto vuelve a tener stock. */
 export async function aplicarProductoRepuesto(pool: Pool, evento: EventoProductoAgotadoORepuesto): Promise<void> {
   await enTransaccion(pool, (client) =>
     consumeOnce(client, CONSUMIDOR, evento.id_evento, () =>
-      client.query('UPDATE productos_espejo SET disponible = true, actualizado_en = now() WHERE sede_id = $1 AND id_producto = $2', [
+      client.query('UPDATE productos_espejo SET agotado = false, actualizado_en = now() WHERE sede_id = $1 AND id_producto = $2', [
         evento.id_local,
         evento.contenido.id_producto,
       ]),
@@ -107,6 +111,11 @@ export async function aplicarProductoRepuesto(pool: Pool, evento: EventoProducto
 export interface ProductoEspejo {
   nombre: string;
   precio: number;
+  /** Visible en la carta (no oculto). Un producto inactivo nunca se vende, ni siquiera forzado. */
+  activo: boolean;
+  /** Sin stock por ahora. Independiente de `activo`: un producto puede estar activo Y agotado. */
+  agotado: boolean;
+  /** `activo && !agotado` — lo que necesita `agregarItem` para su chequeo normal. */
   disponible: boolean;
 }
 
@@ -122,9 +131,11 @@ export async function obtenerProductoEspejo(
   pool: Pool | PoolClient,
   datos: { sedeId: string; idProducto: string },
 ): Promise<ProductoEspejo | undefined> {
-  const { rows } = await pool.query<ProductoEspejo>(
-    'SELECT nombre, precio, disponible FROM productos_espejo WHERE sede_id = $1 AND id_producto = $2',
+  const { rows } = await pool.query<{ nombre: string; precio: number; activo: boolean; agotado: boolean }>(
+    'SELECT nombre, precio, activo, agotado FROM productos_espejo WHERE sede_id = $1 AND id_producto = $2',
     [datos.sedeId, datos.idProducto],
   );
-  return rows[0];
+  const fila = rows[0];
+  if (!fila) return undefined;
+  return { ...fila, disponible: fila.activo && !fila.agotado };
 }

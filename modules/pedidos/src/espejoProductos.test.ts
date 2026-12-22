@@ -52,7 +52,7 @@ test('producto.creado deja el producto disponible en el espejo con su nombre y p
   });
 
   const espejo = await obtenerProductoEspejo(workerPool, { sedeId, idProducto });
-  assert.deepEqual(espejo, { nombre: '1 pollo', precio: 7100, disponible: true });
+  assert.deepEqual(espejo, { nombre: '1 pollo', precio: 7100, activo: true, agotado: false, disponible: true });
 });
 
 test('producto.actualizado refresca el nombre y el precio del espejo', async () => {

@@ -539,7 +539,14 @@ export async function agregarItemForzado(
     if (!producto) {
       throw new ProductoAgotadoError('el producto no está disponible para agregarlo a un pedido');
     }
-    if (producto.disponible) {
+    if (!producto.activo) {
+      // Oculto, no agotado: Carta lo retiró de la carta por otra razón
+      // (producto.actualizado con activo:false), no porque se quedó sin
+      // stock. El PIN del encargado autoriza vender algo agotado, no algo
+      // que el dueño decidió esconder.
+      throw new PedidoInvalidoError('el producto está oculto, no agotado; la venta forzada no aplica');
+    }
+    if (!producto.agotado) {
       throw new PedidoInvalidoError('el producto no está agotado; agrégalo con agregarItem en vez de forzar la venta');
     }
 
