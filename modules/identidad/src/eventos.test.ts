@@ -1,5 +1,7 @@
 import { generarPruebasDeContrato } from '@myrest/events';
-import { localCreado, rolActualizado } from './eventos.js';
+import { localCreado, rolActualizado, usuarioCreado, usuarioDesactivado } from './eventos.js';
 
 generarPruebasDeContrato(localCreado);
 generarPruebasDeContrato(rolActualizado);
+generarPruebasDeContrato(usuarioCreado);
+generarPruebasDeContrato(usuarioDesactivado);

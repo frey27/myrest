@@ -32,6 +32,47 @@ export const localCreado = defineEvent({
   },
 });
 
+export const contenidoUsuarioCreado = z.object({
+  id_usuario: z.string().uuid(),
+  alias: z.string().min(1),
+  id_rol: z.string().uuid().nullable(),
+  activo: z.boolean(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Identidad). */
+export const usuarioCreado = defineEvent({
+  tipo: 'usuario.creado',
+  version: 1,
+  contenido: contenidoUsuarioCreado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_usuario: '55555555-5555-4555-8555-555555555555',
+      alias: 'cajero-1',
+      id_rol: null,
+      activo: true,
+    },
+  },
+});
+
+export const contenidoUsuarioDesactivado = z.object({
+  id_usuario: z.string().uuid(),
+  motivo: z.string().optional(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Identidad). */
+export const usuarioDesactivado = defineEvent({
+  tipo: 'usuario.desactivado',
+  version: 1,
+  contenido: contenidoUsuarioDesactivado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_usuario: '55555555-5555-4555-8555-555555555555',
+    },
+  },
+});
+
 export const contenidoRolActualizado = z.object({
   id_rol: z.string().uuid(),
   nombre: z.string().min(1),
