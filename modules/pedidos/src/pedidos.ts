@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { withSede } from '@myrest/db';
 import { appendToOutbox } from '@myrest/outbox';
-import { pedidoCreado, pedidoConfirmado } from './eventos.js';
+import { pedidoCreado, pedidoConfirmado, contenidoPedidoConfirmado } from './eventos.js';
 import { obtenerProductoEspejo } from './espejoProductos.js';
 import { obtenerCuandoPasaACocina, type CuandoPasaACocina } from './parametros.js';
 
@@ -115,6 +115,18 @@ export async function agregarItem(
   datos: { sedeId: string; pedidoId: string; idProducto: string; cantidad: number; nota?: string },
 ): Promise<{ id: string }> {
   return withSede(pool, datos.sedeId, async (client) => {
+    // Mismo chequeo de estado que confirmarPedido: sin esto, se podía
+    // seguir agregando ítems a un pedido ya enviado a cocina por fuera del
+    // flujo controlado del ticket 25 (modificar un pedido confirmado).
+    const { rows: pedidoRows } = await client.query<{ estado: string }>('SELECT estado FROM pedidos WHERE id = $1 FOR UPDATE', [
+      datos.pedidoId,
+    ]);
+    const pedido = pedidoRows[0];
+    if (!pedido) throw new PedidoInvalidoError('el pedido no existe en esta sede');
+    if (pedido.estado !== 'borrador') {
+      throw new PedidoInvalidoError('solo se pueden agregar ítems a un pedido en borrador; uno confirmado se edita con el flujo de modificación');
+    }
+
     const producto = await obtenerProductoEspejo(client, { sedeId: datos.sedeId, idProducto: datos.idProducto });
     if (!producto || !producto.disponible) {
       throw new ProductoAgotadoError('el producto no está disponible para agregarlo a un pedido');
@@ -208,8 +220,16 @@ export async function confirmarPedido(
   datos: { sedeId: string; id: string; motivo: MotivoConfirmacion },
 ): Promise<PedidoConfirmado> {
   const parametro = await obtenerCuandoPasaACocina(pool, datos.sedeId);
+  if (parametro === 'al_pagar') {
+    // "motivo" es un dato que manda quien llama, no una prueba de que un
+    // pago ocurrió de verdad (hallazgo de seguridad: bypass del motivo de
+    // pago). Sin el módulo de Pagos no hay forma de verificar un pago real,
+    // así que esta sede no puede confirmar pedidos todavía, sea cual sea
+    // el motivo recibido.
+    throw new PedidoInvalidoError('esta sede confirma pedidos al pagar, pero el módulo de Pagos todavía no existe para verificarlo');
+  }
   if (MOTIVO_ESPERADO[parametro] !== datos.motivo) {
-    throw new PedidoInvalidoError(`esta sede confirma pedidos al ${parametro}, no al ${datos.motivo}`);
+    throw new PedidoInvalidoError('el motivo de confirmación no corresponde al momento configurado para esta sede');
   }
 
   return withSede(pool, datos.sedeId, async (client) => {
@@ -227,6 +247,7 @@ export async function confirmarPedido(
       cantidad: number;
       nota: string | null;
     }>('SELECT id_producto, nombre, precio, cantidad, nota FROM pedido_items WHERE pedido_id = $1', [datos.id]);
+    if (items.length === 0) throw new PedidoInvalidoError('un pedido sin ítems no se puede confirmar');
 
     const subtotal = items.reduce((suma, item) => suma + item.precio * item.cantidad, 0);
     const descuento = 0;
@@ -239,6 +260,20 @@ export async function confirmarPedido(
       datos.id,
     ]);
 
+    const contenido = contenidoPedidoConfirmado.parse({
+      id_pedido: datos.id,
+      items: items.map((i) => ({
+        id_producto: i.id_producto,
+        nombre: i.nombre,
+        cantidad: i.cantidad,
+        precio_unitario: i.precio,
+        notas: i.nota ?? undefined,
+      })),
+      subtotal,
+      descuento,
+      total,
+    });
+
     await appendToOutbox(client, {
       id_evento: randomUUID(),
       id_local: datos.sedeId,
@@ -248,19 +283,7 @@ export async function confirmarPedido(
       id_entidad: datos.id,
       id_correlacion: randomUUID(),
       actor: 'sistema-pedidos',
-      contenido: {
-        id_pedido: datos.id,
-        items: items.map((i) => ({
-          id_producto: i.id_producto,
-          nombre: i.nombre,
-          cantidad: i.cantidad,
-          precio_unitario: i.precio,
-          notas: i.nota ?? undefined,
-        })),
-        subtotal,
-        descuento,
-        total,
-      },
+      contenido,
     });
 
     return { subtotal, descuento, total };

@@ -110,3 +110,23 @@ test('confirmar un pedido que ya no está en borrador se rechaza', async () => {
 
   await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' }), PedidoInvalidoError);
 });
+
+test('confirmar con motivo "pagar" se rechaza siempre: Pagos no existe todavía para verificarlo de verdad', async () => {
+  const sedeId = randomUUID();
+  const { idPedido } = await pedidoConDosItems(sedeId);
+  await establecerCuandoPasaACocina(appPool, { sedeId, valor: 'al_pagar' });
+
+  // "motivo" es un dato que manda quien llama, no una prueba de que el
+  // pago ocurrió de verdad — aceptarlo tal cual sería confiar en la
+  // palabra del llamador para una condición que debería venir de un pago
+  // real (hallazgo de seguridad: bypass del motivo de pago).
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'pagar' }), PedidoInvalidoError);
+});
+
+test('confirmar un pedido sin ítems se rechaza', async () => {
+  const sedeId = randomUUID();
+  const idUsuario = randomUUID();
+  const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
+
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' }), PedidoInvalidoError);
+});

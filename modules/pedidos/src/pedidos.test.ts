@@ -6,7 +6,7 @@ import { Pool } from 'pg';
 import { readFileSync } from 'node:fs';
 import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
 import { aplicarProductoCreado, aplicarProductoActualizado, aplicarProductoAgotado } from './espejoProductos.js';
-import { crearPedido, agregarItem, obtenerPedido, PedidoInvalidoError, ProductoAgotadoError } from './pedidos.js';
+import { crearPedido, agregarItem, obtenerPedido, confirmarPedido, PedidoInvalidoError, ProductoAgotadoError } from './pedidos.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
 const dbPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'db');
@@ -159,4 +159,18 @@ test('un producto marcado agotado se rechaza al intentar agregarlo', async () =>
   const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
 
   await assert.rejects(() => agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 1 }), ProductoAgotadoError);
+});
+
+test('agregar un ítem a un pedido que ya no está en borrador se rechaza', async () => {
+  const sedeId = randomUUID();
+  const idUsuario = randomUUID();
+  const idProducto = await sembrarProducto(sedeId, '1 pollo', 7100);
+  const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
+  await agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 1 });
+  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+
+  await assert.rejects(
+    () => agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 1 }),
+    PedidoInvalidoError,
+  );
 });
