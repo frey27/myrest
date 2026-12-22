@@ -57,11 +57,12 @@ test('crear un pedido de salón publica pedido.creado con el responsable', async
 
   const { id } = await crearPedido(appPool, { sedeId, canal: 'salon', mesa: '4', idUsuario, claveIdempotencia: randomUUID() });
 
-  const { rows } = await workerPool.query<{ contenido: { id_pedido: string; canal: string; id_usuario: string } }>(
-    "SELECT contenido FROM outbox_eventos WHERE tipo = 'pedido.creado' AND id_entidad = $1",
+  const { rows } = await workerPool.query<{ actor: string; contenido: { id_pedido: string; canal: string; id_usuario: string } }>(
+    "SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'pedido.creado' AND id_entidad = $1",
     [id],
   );
   assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.actor, idUsuario); // el responsable real, no un valor genérico
   assert.equal(rows[0]?.contenido.id_pedido, id);
   assert.equal(rows[0]?.contenido.canal, 'salon');
   assert.equal(rows[0]?.contenido.id_usuario, idUsuario);
@@ -167,7 +168,7 @@ test('agregar un ítem a un pedido que ya no está en borrador se rechaza', asyn
   const idProducto = await sembrarProducto(sedeId, '1 pollo', 7100);
   const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
   await agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 1 });
-  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario });
 
   await assert.rejects(
     () => agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 1 }),

@@ -100,7 +100,7 @@ export async function crearPedido(pool: Pool, datos: DatosNuevoPedido): Promise<
       ocurrido_en: new Date().toISOString(),
       id_entidad: id,
       id_correlacion: randomUUID(),
-      actor: 'sistema-pedidos',
+      actor: datos.idUsuario,
       contenido: {
         id_pedido: id,
         canal: datos.canal,
@@ -227,7 +227,7 @@ export interface PedidoConfirmado {
  */
 export async function confirmarPedido(
   pool: Pool,
-  datos: { sedeId: string; id: string; motivo: MotivoConfirmacion },
+  datos: { sedeId: string; id: string; motivo: MotivoConfirmacion; idUsuario: string },
 ): Promise<PedidoConfirmado> {
   const parametro = await obtenerCuandoPasaACocina(pool, datos.sedeId);
   if (parametro === 'al_pagar') {
@@ -292,7 +292,7 @@ export async function confirmarPedido(
       ocurrido_en: new Date().toISOString(),
       id_entidad: datos.id,
       id_correlacion: randomUUID(),
-      actor: 'sistema-pedidos',
+      actor: datos.idUsuario,
       contenido,
     });
 

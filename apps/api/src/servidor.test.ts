@@ -216,6 +216,30 @@ test('un pedido de salón completo, de extremo a extremo por HTTP: crear, agrega
   });
   assert.equal(confirmado.statusCode, 200);
   assert.equal(confirmado.json().total, 7100);
+
+  const { rows } = await workerPool.query<{ actor: string }>(
+    "SELECT actor FROM outbox_eventos WHERE tipo = 'pedido.confirmado' AND id_entidad = $1",
+    [idPedido],
+  );
+  assert.equal(rows[0]?.actor, idUsuario); // responsable real, no un valor genérico
+});
+
+test('motivo "pagar" nunca se acepta desde el cliente HTTP al confirmar un pedido', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const creado = await app.inject({ method: 'POST', url: '/pedidos', headers, payload: { canal: 'salon', claveIdempotencia: randomUUID() } });
+  const { id: idPedido } = creado.json();
+
+  const respuesta = await app.inject({
+    method: 'POST',
+    url: `/pedidos/${idPedido}/confirmar`,
+    headers,
+    payload: { motivo: 'pagar' },
+  });
+
+  assert.equal(respuesta.statusCode, 400);
 });
 
 test('editar el precio de un producto por HTTP', async () => {

@@ -72,7 +72,7 @@ test('sin PIN no se puede cancelar un pedido que ya pasó a cocina', async () =>
   const sedeId = randomUUID();
   const idEncargado = randomUUID();
   const { idPedido, idUsuario } = await pedidoEnBorrador(sedeId);
-  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario });
 
   await assert.rejects(
     () => cancelarPedido(appPool, { sedeId, pedidoId: idPedido, motivo: 'El cliente se retractó', idUsuario }),
@@ -125,5 +125,5 @@ test('un pedido cancelado no se puede volver a tocar: cancelar, confirmar o agre
     () => cancelarPedido(appPool, { sedeId, pedidoId: idPedido, motivo: 'otra vez', idUsuario }),
     PedidoInvalidoError,
   );
-  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' }), PedidoInvalidoError);
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario }), PedidoInvalidoError);
 });

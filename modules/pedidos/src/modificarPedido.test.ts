@@ -51,7 +51,7 @@ async function pedidoConfirmadoConUnItem(sedeId: string) {
   });
   const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
   const { id: idItem } = await agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 1 });
-  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario });
   return { idPedido, idItem, idProducto };
 }
 

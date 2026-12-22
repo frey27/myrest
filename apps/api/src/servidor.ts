@@ -169,12 +169,26 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
     },
   );
 
-  app.post<{ Params: { id: string }; Body: { motivo: 'ordenar' | 'pagar' | 'manual' } }>(
+  app.post<{ Params: { id: string }; Body: { motivo: 'ordenar' | 'manual' | string } }>(
     '/pedidos/:id/confirmar',
     async (request, reply) => {
+      // "pagar" nunca es un motivo que un cliente HTTP pueda afirmar: no es
+      // prueba de que un pago ocurrió de verdad (hallazgo de seguridad,
+      // mismo principio que ya aplica confirmarPedido puertas adentro —
+      // aquí se rechaza antes incluso de llegar a esa capa, para que esta
+      // ruta nunca ofrezca ese valor como algo que el cliente controla).
+      if (request.body.motivo !== 'ordenar' && request.body.motivo !== 'manual') {
+        return reply.code(400).send({ error: 'motivo no permitido: solo "ordenar" o "manual" desde esta ruta' });
+      }
+
       try {
         await exigirPermiso(request, 'tomar_pedido');
-        const resultado = await confirmarPedido(pool, { sedeId: request.sedeId, id: request.params.id, motivo: request.body.motivo });
+        const resultado = await confirmarPedido(pool, {
+          sedeId: request.sedeId,
+          id: request.params.id,
+          motivo: request.body.motivo,
+          idUsuario: request.idUsuario,
+        });
         return reply.code(200).send(resultado);
       } catch (error) {
         const codigo = codigoDeError(error);

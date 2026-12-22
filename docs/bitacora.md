@@ -187,6 +187,10 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - Bug real encontrado antes de poder dejar `npm audit` en verde: `next@^15.1.6` traía una vulnerabilidad `high` real en `postcss` (XSS, lectura arbitraria de archivos), transitiva. Corregido usando `next@^16.5.3`.
 - Siguiente paso sugerido: tickets 21 (pantalla de administración de la carta) y 29 (pantalla de toma de pedidos).
 
+### Ticket 30 — tercera ronda de seguridad: motivo "pagar" y actor real en Pedidos (2026-12-22)
+- Hallazgo: `POST /pedidos/:id/confirmar` dejaba pasar `motivo: 'pagar'` del cliente HTTP tal cual a `confirmarPedido` — aunque `confirmarPedido` ya lo rechaza siempre que la sede está en `al_pagar` (ticket 24, Pagos no existe), la ruta no debía ni ofrecer ese valor como algo que el cliente puede afirmar. Corregido: la ruta rechaza `'pagar'` con 400 antes de llegar al dominio.
+- Bug relacionado, encontrado de paso: `crearPedido` y `confirmarPedido` publicaban sus eventos con `actor: 'sistema-pedidos'` hardcodeado en vez del `idUsuario` real — inconsistente con el resto de Pedidos (`modificarPedido`/`cancelarPedido`/`agregarItemForzado` ya usan el actor real). Corregido: `confirmarPedido` ahora exige `idUsuario`; ambas funciones usan `datos.idUsuario` como actor. Se actualizaron todos los llamadores en las pruebas existentes de `modules/pedidos` y `apps/api`.
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.

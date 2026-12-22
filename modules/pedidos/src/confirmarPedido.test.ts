@@ -59,30 +59,32 @@ async function pedidoConDosItems(sedeId: string) {
   const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
   await agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto: idProducto1, cantidad: 1 });
   await agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto: idProducto2, cantidad: 2 });
-  return { idPedido, idProducto1, idProducto2 };
+  return { idPedido, idProducto1, idProducto2, idUsuario };
 }
 
 test('el total se calcula en el servidor a partir de las líneas reales', async () => {
   const sedeId = randomUUID();
-  const { idPedido } = await pedidoConDosItems(sedeId);
+  const { idPedido, idUsuario } = await pedidoConDosItems(sedeId);
 
-  const resultado = await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+  const resultado = await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario });
 
   assert.equal(resultado.subtotal, 7100 + 1000 * 2);
   assert.equal(resultado.descuento, 0);
   assert.equal(resultado.total, 7100 + 1000 * 2);
 });
 
-test('pedido.confirmado trae todos los datos de cada línea, sin que el receptor deba consultar a Pedidos', async () => {
+test('pedido.confirmado trae todos los datos de cada línea, sin que el receptor deba consultar a Pedidos, y queda el responsable', async () => {
   const sedeId = randomUUID();
-  const { idPedido, idProducto1 } = await pedidoConDosItems(sedeId);
+  const { idPedido, idProducto1, idUsuario } = await pedidoConDosItems(sedeId);
 
-  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario });
 
   const { rows } = await workerPool.query<{
+    actor: string;
     contenido: { items: { id_producto: string; nombre: string; cantidad: number; precio_unitario: number }[]; total: number };
-  }>("SELECT contenido FROM outbox_eventos WHERE tipo = 'pedido.confirmado' AND id_entidad = $1", [idPedido]);
+  }>("SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'pedido.confirmado' AND id_entidad = $1", [idPedido]);
   assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.actor, idUsuario);
   const { items, total } = rows[0]!.contenido;
   assert.equal(items.length, 2);
   const pollo = items.find((i) => i.id_producto === idProducto1);
@@ -94,33 +96,33 @@ test('pedido.confirmado trae todos los datos de cada línea, sin que el receptor
 
 test('el pedido pasa a cocina según el parámetro configurado: rechaza un motivo que no corresponde', async () => {
   const sedeId = randomUUID();
-  const { idPedido } = await pedidoConDosItems(sedeId);
+  const { idPedido, idUsuario } = await pedidoConDosItems(sedeId);
   await establecerCuandoPasaACocina(appPool, { sedeId, valor: 'manual' });
 
-  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' }), PedidoInvalidoError);
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario }), PedidoInvalidoError);
 
-  const resultado = await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'manual' });
+  const resultado = await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'manual', idUsuario });
   assert.ok(resultado.total > 0);
 });
 
 test('confirmar un pedido que ya no está en borrador se rechaza', async () => {
   const sedeId = randomUUID();
-  const { idPedido } = await pedidoConDosItems(sedeId);
-  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' });
+  const { idPedido, idUsuario } = await pedidoConDosItems(sedeId);
+  await confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario });
 
-  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' }), PedidoInvalidoError);
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario }), PedidoInvalidoError);
 });
 
 test('confirmar con motivo "pagar" se rechaza siempre: Pagos no existe todavía para verificarlo de verdad', async () => {
   const sedeId = randomUUID();
-  const { idPedido } = await pedidoConDosItems(sedeId);
+  const { idPedido, idUsuario } = await pedidoConDosItems(sedeId);
   await establecerCuandoPasaACocina(appPool, { sedeId, valor: 'al_pagar' });
 
   // "motivo" es un dato que manda quien llama, no una prueba de que el
   // pago ocurrió de verdad — aceptarlo tal cual sería confiar en la
   // palabra del llamador para una condición que debería venir de un pago
   // real (hallazgo de seguridad: bypass del motivo de pago).
-  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'pagar' }), PedidoInvalidoError);
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'pagar', idUsuario }), PedidoInvalidoError);
 });
 
 test('confirmar un pedido sin ítems se rechaza', async () => {
@@ -128,5 +130,5 @@ test('confirmar un pedido sin ítems se rechaza', async () => {
   const idUsuario = randomUUID();
   const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
 
-  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar' }), PedidoInvalidoError);
+  await assert.rejects(() => confirmarPedido(appPool, { sedeId, id: idPedido, motivo: 'ordenar', idUsuario }), PedidoInvalidoError);
 });
