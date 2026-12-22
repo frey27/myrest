@@ -7,7 +7,8 @@ import { Pool } from 'pg';
 import WebSocket from 'ws';
 import { PubSub } from '@google-cloud/pubsub';
 import { createPool, withSede, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
-import { ensurePubSubEmulator, type EphemeralPubSub } from '@myrest/outbox';
+import { ensurePubSubEmulator, publishPending, type EphemeralPubSub } from '@myrest/outbox';
+import { desactivarUsuario } from '@myrest/identidad';
 import { crearServidorTiempoReal } from './servidor.js';
 import { enrutarEventosASalas } from './enrutador.js';
 
@@ -21,6 +22,7 @@ let pubsubEmu: EphemeralPubSub;
 let superPool: Pool;
 let migratorPool: Pool;
 let appPool: Pool;
+let workerPool: Pool;
 let pubsub: PubSub;
 
 async function crearSedeConUsuario(): Promise<{ sedeId: string; idUsuario: string }> {
@@ -71,11 +73,13 @@ before(async () => {
   await runMigrations(migratorPool, path.join(identidadPkgDir, 'migrations'));
 
   appPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_app', password: 'myrest_app_local' });
+  workerPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_worker', password: 'myrest_worker_local' });
 });
 
 after(async () => {
   await migratorPool?.end();
   await appPool?.end();
+  await workerPool?.end();
   await superPool?.end();
   await pubsub?.close();
   pg?.stop();
@@ -298,6 +302,54 @@ test('un evento real de Pub/Sub se enruta solo a la sala de su propia sede', asy
   } finally {
     // Sin cerrar la suscripción, su stream de pull queda abierto y el
     // proceso nunca termina aunque todas las pruebas ya hayan pasado.
+    await subscription.close();
+    await servidor.cerrar();
+  }
+});
+
+test('al desactivar un usuario conectado, su sesión se cierra de inmediato; la del otro usuario sigue viva', async () => {
+  const { sedeId, idUsuario: usuarioDesactivado } = await crearSedeConUsuario();
+  const otroUsuario = randomUUID();
+  await withSede(appPool, sedeId, (client) =>
+    client.query('INSERT INTO usuarios (id, sede_id, alias, id_proveedor_identidad) VALUES ($1, $2, $3, $4)', [
+      otroUsuario,
+      sedeId,
+      'usuario-prueba-2',
+      'proveedor-x',
+    ]),
+  );
+  const servidor = await crearServidorTiempoReal(appPool);
+
+  const topicName = `realtime-desactivacion-${randomUUID()}`;
+  const [topic] = await pubsub.topic(topicName).get({ autoCreate: true });
+  const [subscription] = await topic.subscription(`${topicName}-sub`).get({ autoCreate: true });
+  enrutarEventosASalas(subscription, servidor);
+
+  try {
+    const socketDesactivado = conectar(servidor.puerto);
+    const socketOtro = conectar(servidor.puerto);
+    await Promise.all([esperarAbierto(socketDesactivado), esperarAbierto(socketOtro)]);
+    socketDesactivado.send(JSON.stringify({ tipo: 'unirse', sedeId, idUsuario: usuarioDesactivado }));
+    socketOtro.send(JSON.stringify({ tipo: 'unirse', sedeId, idUsuario: otroUsuario }));
+    await Promise.all([esperarMensaje(socketDesactivado), esperarMensaje(socketOtro)]);
+
+    const cierreDelDesactivado = new Promise<void>((resolve) => socketDesactivado.once('close', resolve));
+
+    await desactivarUsuario(appPool, { sedeId, idUsuario: usuarioDesactivado, motivo: 'prueba' });
+    await publishPending(workerPool, pubsub, topicName);
+
+    await Promise.race([
+      cierreDelDesactivado,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('el socket desactivado no se cerró a tiempo')), 5000)),
+    ]);
+
+    // La del otro usuario sigue viva: un "aviso" dirigido a la sede debe llegarle.
+    const mensajeParaElOtro = esperarMensaje(socketOtro);
+    servidor.difundir(sedeId, { tipo: 'aviso' });
+    assert.equal((await mensajeParaElOtro)['tipo'], 'aviso');
+
+    socketOtro.close();
+  } finally {
     await subscription.close();
     await servidor.cerrar();
   }

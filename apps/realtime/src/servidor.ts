@@ -22,6 +22,8 @@ export interface ServidorTiempoReal {
   puerto: number;
   /** Empuja `mensaje` a todas las pantallas unidas a `sedeId`, ninguna otra. */
   difundir(sedeId: string, mensaje: unknown): void;
+  /** Cierra de inmediato toda conexión de `idUsuario` (ticket 16: desactivar invalida una sesión ya abierta). */
+  desconectarUsuario(idUsuario: string): void;
   cerrar(): Promise<void>;
 }
 
@@ -45,6 +47,7 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
   return new Promise((resolve) => {
     const wss = new WebSocketServer({ port: puerto, maxPayload: 16 * 1024 });
     const salasPorSede = new Map<string, Set<WebSocket>>();
+    const socketsPorUsuario = new Map<string, Set<WebSocket>>();
 
     // Sin este listener, un error de protocolo en cualquier conexión (un
     // frame corrupto, por ejemplo) tumba el proceso completo — para todas
@@ -54,6 +57,7 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
 
     wss.on('connection', (socket) => {
       let sedeDeEstaConexion: string | null = null;
+      let usuarioDeEstaConexion: string | null = null;
       // Se marca ANTES del await (no al asignar sedeDeEstaConexion, que solo
       // ocurre después de que Identidad responde): dos "unirse" mandados sin
       // esperar respuesta pasarían ambos el chequeo si se mirara solo
@@ -89,8 +93,11 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
             }
 
             sedeDeEstaConexion = mensaje.sedeId;
+            usuarioDeEstaConexion = mensaje.idUsuario;
             if (!salasPorSede.has(sedeDeEstaConexion)) salasPorSede.set(sedeDeEstaConexion, new Set());
             salasPorSede.get(sedeDeEstaConexion)!.add(socket);
+            if (!socketsPorUsuario.has(usuarioDeEstaConexion)) socketsPorUsuario.set(usuarioDeEstaConexion, new Set());
+            socketsPorUsuario.get(usuarioDeEstaConexion)!.add(socket);
             socket.send(JSON.stringify({ tipo: 'unido', sedeId: sedeDeEstaConexion }));
           } catch {
             // Cualquier falla inesperada (p. ej. la base de datos no
@@ -103,6 +110,7 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
 
       socket.on('close', () => {
         if (sedeDeEstaConexion) salasPorSede.get(sedeDeEstaConexion)?.delete(socket);
+        if (usuarioDeEstaConexion) socketsPorUsuario.get(usuarioDeEstaConexion)?.delete(socket);
       });
     });
 
@@ -115,6 +123,9 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
           for (const socket of salasPorSede.get(sedeId) ?? []) {
             if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(mensaje));
           }
+        },
+        desconectarUsuario(idUsuario) {
+          for (const socket of socketsPorUsuario.get(idUsuario) ?? []) socket.terminate();
         },
         cerrar: () =>
           new Promise((resolveCierre) => {

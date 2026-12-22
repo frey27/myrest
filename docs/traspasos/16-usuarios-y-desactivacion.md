@@ -1,0 +1,25 @@
+# Nota de traspaso — ticket 16: Usuarios y desactivación
+
+- Qué se hizo (1–3 líneas): `crearUsuario()` y `desactivarUsuario()` en `@myrest/identidad` (alta genérica de usuarios y desactivación — nunca se borran, regla 7 de la sección 3). Columna `usuarios.activo`; `perteneceASede()` y `verificarPermiso()` ahora exigen `activo = true`. El servicio de Tiempo real (ticket 15) ahora rastrea sockets por `idUsuario` además de por sede, y el enrutador trata `usuario.desactivado` como evento de control: al recibirlo, corta de inmediato la(s) conexión(es) de ese usuario en vez de difundirlo.
+- Archivos y módulos tocados:
+  - `modules/identidad/migrations/0003_usuario_activo.sql`: columna `activo` + `GRANT UPDATE (activo)`.
+  - `modules/identidad/src/eventos.ts`, `eventos.test.ts`: `usuarioCreado`/`usuarioDesactivado` y sus 3 pruebas de contrato cada uno (ticket 12).
+  - `modules/identidad/src/usuarios.ts`, `usuarios.test.ts` (nuevos): `crearUsuario`, `desactivarUsuario`.
+  - `modules/identidad/src/sesion.ts`, `permisos.ts`: agregan `AND activo = true` a sus consultas.
+  - `modules/identidad/src/index.ts`, `package.json`: exporta lo nuevo.
+  - `apps/realtime/src/servidor.ts`: nuevo `Map<idUsuario, Set<WebSocket>>` (`socketsPorUsuario`), poblado/limpiado igual que `salasPorSede`; nuevo método `desconectarUsuario(idUsuario)` en `ServidorTiempoReal` que hace `socket.terminate()` sobre cada conexión de ese usuario.
+  - `apps/realtime/src/enrutador.ts`: si `evento.tipo === 'usuario.desactivado'`, llama a `desconectarUsuario(evento.contenido.id_usuario)` y hace `return` — nunca difunde ese evento (su `motivo` es texto libre que no debe llegar a otras pantallas).
+  - `apps/realtime/src/servidor.test.ts`: nueva prueba — dos usuarios conectados a la misma sede, se desactiva uno vía `desactivarUsuario` + `publishPending` (igual que la prueba de Pub/Sub real del ticket 15); su socket se cierra en ≤5s, el del otro usuario sigue recibiendo avisos normalmente.
+- Eventos: `usuario.creado` v1 (`id_usuario`, `alias`, `id_rol`, `activo`) y `usuario.desactivado` v1 (`id_usuario`, `motivo?`) — ambos según su ficha del catálogo.
+- Decisiones tomadas y por qué:
+  - **`desactivarUsuario` es idempotente** (`WHERE activo = true` en el `UPDATE`): desactivar dos veces no publica un segundo evento. Probado explícitamente.
+  - **`crearUsuario` no pasa por el puerto `ProveedorIdentidad`** (a diferencia de `altaDeSedeYDueno` del ticket 13): recibe `idProveedorIdentidad` ya creado, como dato de entrada. El dueño (ticket 13) es un caso especial con 2FA obligatorio al nacer la sede; un usuario genérico de staff no tiene ese requisito en los criterios de este ticket.
+  - **No hay "edición" de usuario como función nueva**: el único criterio de aceptación medible es sobre desactivación; reasignar rol ya existe (`asignarRol`, ticket 14).
+  - **`usuario.desactivado` se trata como evento de control, no de aviso**: el enrutador lo intercepta y nunca lo reenvía a la sala — así el `motivo` (texto libre) nunca llega a otras pantallas conectadas.
+  - **Una sola sesión por usuario a la vez no se asume**: `socketsPorUsuario` guarda un `Set`, así que si un usuario tuviera más de una conexión abierta (dos pestañas), desactivar lo corta de todas.
+- Pruebas: qué cubren y cómo correrlas:
+  - `modules/identidad`: `usuarios.test.ts` — crear publica el evento con su ficha; un usuario desactivado pierde el permiso que antes tenía; `perteneceASede` pasa a `false` justo después de desactivar; desactivar publica su evento; desactivar dos veces no duplica el evento; desactivar a uno no afecta a otro de la misma sede. `npm run test --workspace=@myrest/identidad` (30 pruebas).
+  - `apps/realtime`: `servidor.test.ts` — la nueva prueba de desconexión activa, más las 8 ya existentes del ticket 15. `npm run test --workspace=@myrest/realtime` (9 pruebas).
+  - Monorepo completo: `npm run build`, `npm run lint`, `npm run test` (94 pruebas, todas en verde) y `npm audit --audit-level=high` (0 vulnerabilidades) verificados antes de este commit.
+- **Pendientes que quedan fuera de este ticket, documentados para revisarlos después** (mismo patrón sin resolver desde el ticket 14, no inventado aquí): `crearRol`/`actualizarPermisosDeRol`/`asignarRol`/`crearUsuario`/`desactivarUsuario` no verifican que quien los llama tenga permiso de gestionar roles/usuarios — se resuelve cuando exista un llamador real (API HTTP) que defina el esquema de bootstrap de permisos, no antes.
+- Siguiente paso sugerido: ticket 17 (cambio rápido de usuario con PIN y bloqueo).
