@@ -41,15 +41,23 @@ async function upsertEspejo(
   client: PoolClient,
   datos: { sedeId: string; idProducto: string; nombre: string; precio: number; activo: boolean },
 ): Promise<void> {
-  // "agotado" no se toca aquí: producto.creado/actualizado no lo conocen
-  // (Carta solo distingue oculto de agotado en sus eventos dedicados
-  // producto.agotado/producto.repuesto). En el alta queda en su valor por
-  // defecto (false); en una actualización, conserva lo que ya tenía.
+  // Carta tiene un solo estado ('activo'|'oculto'|'agotado'): si manda
+  // activo:true es porque ese estado es exactamente 'activo', lo que por
+  // definición excluye 'agotado' — incluso si Carta llegó ahí por la ruta
+  // agotado -> oculto -> activo (permitida; solo agotado -> activo directo
+  // está bloqueado), que nunca pasa por reponerProducto ni publica
+  // producto.repuesto. Por eso activo:true limpia "agotado" aquí mismo; si
+  // llega activo:false (oculto), "agotado" se conserva tal cual estaba.
   await client.query(
-    `INSERT INTO productos_espejo (sede_id, id_producto, nombre, precio, activo, actualizado_en)
-     VALUES ($1, $2, $3, $4, $5, now())
+    `INSERT INTO productos_espejo (sede_id, id_producto, nombre, precio, activo, agotado, actualizado_en)
+     VALUES ($1, $2, $3, $4, $5, false, now())
      ON CONFLICT (sede_id, id_producto)
-     DO UPDATE SET nombre = $3, precio = $4, activo = $5, actualizado_en = now()`,
+     DO UPDATE SET
+       nombre = $3,
+       precio = $4,
+       activo = $5,
+       agotado = CASE WHEN $5 THEN false ELSE productos_espejo.agotado END,
+       actualizado_en = now()`,
     [datos.sedeId, datos.idProducto, datos.nombre, datos.precio, datos.activo],
   );
 }

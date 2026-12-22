@@ -91,6 +91,38 @@ test('producto.agotado y producto.repuesto cambian la disponibilidad en el espej
   assert.equal((await obtenerProductoEspejo(workerPool, { sedeId, idProducto }))?.disponible, true);
 });
 
+test('agotado -> oculto -> activo no deja "agotado" pegado: Carta solo manda activo:true si de verdad salió de agotado', async () => {
+  const sedeId = randomUUID();
+  const idProducto = randomUUID();
+  await aplicarProductoCreado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto, nombre: '1 pollo', precio: 7100, activo: true },
+  });
+  await aplicarProductoAgotado(workerPool, { id_evento: randomUUID(), id_local: sedeId, contenido: { id_producto: idProducto } });
+
+  // Carta permite pasar de agotado a oculto directamente (actualizarProducto
+  // solo bloquea agotado -> activo, no agotado -> oculto); nunca pasa por
+  // reponerProducto, así que nunca llega producto.repuesto en esta ruta.
+  await aplicarProductoActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto, nombre: '1 pollo', precio: 7100, activo: false },
+  });
+  // Y de oculto a activo sí es un salto permitido (el guardado de Carta solo
+  // bloquea viniendo de agotado): activo:true aquí significa, por el propio
+  // modelo de Carta (un solo estado), que ya no está agotado tampoco.
+  await aplicarProductoActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto, nombre: '1 pollo', precio: 7100, activo: true },
+  });
+
+  const espejo = await obtenerProductoEspejo(workerPool, { sedeId, idProducto });
+  assert.equal(espejo?.agotado, false);
+  assert.equal(espejo?.disponible, true);
+});
+
 test('recibir el mismo id_evento dos veces no vuelve a aplicar el efecto (idempotente)', async () => {
   const sedeId = randomUUID();
   const idProducto = randomUUID();
