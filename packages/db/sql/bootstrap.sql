@@ -1,20 +1,35 @@
 -- Roles de base de datos: la aplicación nunca se conecta con permiso de
 -- saltarse RLS; solo el rol de migraciones lo tiene (docs/00-decisiones-que-prevalecen.md
--- y ticket 03). Correr una sola vez por base, como superusuario.
+-- y ticket 03). Este archivo lo corren, cada uno por su cuenta y en
+-- paralelo, los `before()` de varios archivos de prueba a la vez contra el
+-- mismo Postgres (en CI, donde todos comparten el servicio de Postgres del
+-- workflow) — "IF NOT EXISTS" no es atómico: dos sesiones pueden ver que el
+-- rol no existe antes de que cualquiera confirme su CREATE. Según el
+-- momento exacto en que coincidan, Postgres lanza "role ya existe"
+-- (duplicate_object, el chequeo propio de CREATE ROLE) o un choque directo
+-- del índice único de pg_authid (unique_violation) — se atrapan los dos.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'myrest_migrator') THEN
-    CREATE ROLE myrest_migrator LOGIN PASSWORD 'myrest_migrator_local' BYPASSRLS;
-  END IF;
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'myrest_app') THEN
-    CREATE ROLE myrest_app LOGIN PASSWORD 'myrest_app_local' NOBYPASSRLS;
-  END IF;
-  -- El trabajador en segundo plano (ticket 08: publica el outbox) no tiene
-  -- BYPASSRLS; su acceso cruzado-de-sede se da por políticas explícitas
-  -- tabla por tabla, nunca por saltarse RLS en general.
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'myrest_worker') THEN
-    CREATE ROLE myrest_worker LOGIN PASSWORD 'myrest_worker_local' NOBYPASSRLS;
-  END IF;
+  CREATE ROLE myrest_migrator LOGIN PASSWORD 'myrest_migrator_local' BYPASSRLS;
+EXCEPTION WHEN duplicate_object OR unique_violation THEN
+  NULL;
+END
+$$;
+DO $$
+BEGIN
+  CREATE ROLE myrest_app LOGIN PASSWORD 'myrest_app_local' NOBYPASSRLS;
+EXCEPTION WHEN duplicate_object OR unique_violation THEN
+  NULL;
+END
+$$;
+-- El trabajador en segundo plano (ticket 08: publica el outbox) no tiene
+-- BYPASSRLS; su acceso cruzado-de-sede se da por políticas explícitas tabla
+-- por tabla, nunca por saltarse RLS en general.
+DO $$
+BEGIN
+  CREATE ROLE myrest_worker LOGIN PASSWORD 'myrest_worker_local' NOBYPASSRLS;
+EXCEPTION WHEN duplicate_object OR unique_violation THEN
+  NULL;
 END
 $$;
 

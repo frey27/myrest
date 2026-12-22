@@ -62,6 +62,15 @@ after(async () => {
   pg?.stop();
 });
 
+test('asignar a un usuario un rol de otra sede falla: la llave foránea es compuesta por sede', async () => {
+  const sedeA = await crearSede();
+  const sedeB = await crearSede();
+  const { id: idRolDeB } = await crearRol(appPool, { sedeId: sedeB, nombre: 'cajero', permisos: ['cobrar'] });
+  const idUsuarioDeA = await crearUsuario(sedeA);
+
+  await assert.rejects(() => asignarRol(appPool, { sedeId: sedeA, idUsuario: idUsuarioDeA, idRol: idRolDeB }));
+});
+
 test('un cajero sin permiso de anular recibe rechazo al verificar el permiso en el servidor', async () => {
   const sedeId = await crearSede();
   const { id: idRolCajero } = await crearRol(appPool, { sedeId, nombre: 'cajero', permisos: ['cobrar'] });

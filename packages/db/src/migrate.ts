@@ -11,6 +11,12 @@ export async function runMigrations(pool: Pool, dir: string): Promise<string[]> 
   const client = await pool.connect();
   const applied: string[] = [];
   try {
+    // Serializa migraciones concurrentes: varios archivos de prueba pueden
+    // correr runMigrations() a la vez contra el mismo Postgres (en CI,
+    // donde todos comparten el servicio de Postgres del workflow). Sin este
+    // lock, "CREATE TABLE IF NOT EXISTS" no es atómico entre sesiones y una
+    // puede chocar con un objeto que la otra ya creó.
+    await client.query('SELECT pg_advisory_lock(hashtext($1))', ['myrest_migrations']);
     await client.query(
       'CREATE TABLE IF NOT EXISTS _migrations (filename text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
     );
@@ -38,6 +44,7 @@ export async function runMigrations(pool: Pool, dir: string): Promise<string[]> 
     }
     return applied;
   } finally {
+    await client.query('SELECT pg_advisory_unlock(hashtext($1))', ['myrest_migrations']).catch(() => undefined);
     client.release();
   }
 }

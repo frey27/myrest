@@ -7,7 +7,10 @@ CREATE TABLE IF NOT EXISTS roles (
   nombre text NOT NULL,
   permisos text[] NOT NULL DEFAULT '{}',
   creado_en timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (sede_id, nombre)
+  UNIQUE (sede_id, nombre),
+  -- Soporta la llave foránea compuesta de usuarios.id_rol: un rol solo se
+  -- puede referenciar junto con su propia sede, nunca con otra.
+  UNIQUE (sede_id, id)
 );
 
 ALTER TABLE roles ENABLE ROW LEVEL SECURITY;
@@ -23,5 +26,16 @@ GRANT SELECT, INSERT, UPDATE ON roles TO myrest_app;
 -- Un usuario sin rol asignado no tiene ningún permiso (se trata igual que
 -- "rol no encontrado" en verificarPermiso), por eso es nullable y no exige
 -- backfill de los usuarios creados antes de este ticket.
-ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS id_rol uuid REFERENCES roles(id);
-GRANT UPDATE ON usuarios TO myrest_app;
+--
+-- La llave foránea es compuesta (sede_id, id_rol) → roles(sede_id, id), no
+-- solo id_rol → roles(id): así Postgres mismo rechaza asignar a un usuario
+-- un rol de OTRA sede (la RLS no alcanza a impedirlo sola, porque la
+-- verificación de llave foránea corre con los privilegios del dueño de la
+-- tabla, sin pasar por las políticas de ninguna de las dos tablas).
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS id_rol uuid;
+ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_misma_sede FOREIGN KEY (sede_id, id_rol) REFERENCES roles (sede_id, id);
+
+-- Permiso de columna, no de toda la tabla: hoy solo asignarRol() necesita
+-- actualizar usuarios desde la aplicación. Tickets futuros (16: desactivar;
+-- 17: PIN) agregan su propio GRANT de columna cuando agreguen la suya.
+GRANT UPDATE (id_rol) ON usuarios TO myrest_app;
