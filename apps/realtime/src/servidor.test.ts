@@ -211,6 +211,33 @@ test('un mensaje mal formado no tumba el servicio: la conexión sigue respondien
   }
 });
 
+test('un id en una forma no canónica (sin guiones, con llaves) se rechaza como mensaje inválido', async () => {
+  const { sedeId, idUsuario } = await crearSedeConUsuario();
+  const servidor = await crearServidorTiempoReal(appPool);
+
+  try {
+    const socket = conectar(servidor.puerto);
+    await esperarAbierto(socket);
+
+    // Postgres acepta estas formas como el mismo UUID, pero no deben
+    // aceptarse aquí: si se registraran en los mapas en memoria tal cual,
+    // nunca machearían con la forma canónica que llega luego en un evento.
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId, idUsuario: idUsuario.replace(/-/g, '') }));
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId, idUsuario: `{${idUsuario}}` }));
+
+    const sinRespuesta = esperarMensaje(socket, 300).catch(() => null);
+    assert.equal(await sinRespuesta, null, 'ninguna de las dos formas no canónicas debe producir respuesta');
+
+    // La conexión no quedó en mal estado: un "unirse" canónico sigue sirviendo.
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId, idUsuario }));
+    assert.equal((await esperarMensaje(socket))['tipo'], 'unido');
+
+    socket.close();
+  } finally {
+    await servidor.cerrar();
+  }
+});
+
 test('un segundo "unirse" en la misma conexión no cambia de sala en silencio', async () => {
   const { sedeId: sedeA, idUsuario: usuarioA } = await crearSedeConUsuario();
   const { sedeId: sedeB, idUsuario: usuarioB } = await crearSedeConUsuario();

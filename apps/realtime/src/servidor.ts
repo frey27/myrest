@@ -20,6 +20,34 @@ function normalizarId(valor: string): string {
   return valor.trim().toLowerCase();
 }
 
+/**
+ * Postgres acepta un UUID sin guiones o entre llaves como el mismo id, pero
+ * eso solo ayuda al bypass anterior con una forma distinta: un socket
+ * registrado con el id "sin guiones" nunca machearía con la forma canónica
+ * que trae un evento real (hallazgo de la revisión de seguridad automática).
+ * Por eso solo se acepta la forma canónica exacta (8-4-4-4-12, en
+ * minúsculas) para unirse — cualquier otra forma se trata como inválida.
+ */
+const UUID_CANONICO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function esUuidCanonico(valor: string): boolean {
+  return UUID_CANONICO.test(valor);
+}
+
+/**
+ * Quita `socket` del grupo guardado bajo `clave` y, si queda vacío, borra la
+ * clave — sin esto, cualquiera que mande muchos "unirse" con un id distinto
+ * cada vez (aceptado o no) deja una entrada vacía para siempre: crecimiento
+ * de memoria sin límite a partir de datos sin autenticar (hallazgo de la
+ * revisión de seguridad automática).
+ */
+function quitarDeGrupo(mapa: Map<string, Set<WebSocket>>, clave: string, socket: WebSocket): void {
+  const grupo = mapa.get(clave);
+  if (!grupo) return;
+  grupo.delete(socket);
+  if (grupo.size === 0) mapa.delete(clave);
+}
+
 function esMensajeUnirse(valor: unknown): valor is MensajeUnirse {
   return (
     typeof valor === 'object' &&
@@ -92,9 +120,11 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
             }
             if (!esMensajeUnirse(mensaje)) return;
 
-            unionIniciada = true;
             const sedeId = normalizarId(mensaje.sedeId);
             const idUsuario = normalizarId(mensaje.idUsuario);
+            if (!esUuidCanonico(sedeId) || !esUuidCanonico(idUsuario)) return;
+
+            unionIniciada = true;
 
             // Se registra en socketsPorUsuario ANTES del await a Identidad:
             // si una desactivación llega justo en este instante,
@@ -110,12 +140,12 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
             // concurrente) mientras se esperaba la respuesta de Identidad;
             // no unirlo a una sala que ya nadie escucha.
             if (socket.readyState !== WebSocket.OPEN) {
-              socketsPorUsuario.get(idUsuario)?.delete(socket);
+              quitarDeGrupo(socketsPorUsuario, idUsuario, socket);
               return;
             }
 
             if (!pertenece) {
-              socketsPorUsuario.get(idUsuario)?.delete(socket);
+              quitarDeGrupo(socketsPorUsuario, idUsuario, socket);
               socket.send(JSON.stringify({ tipo: 'rechazado' }));
               socket.close();
               return;
@@ -135,8 +165,8 @@ export function crearServidorTiempoReal(pool: Pool, puerto = 0): Promise<Servido
       });
 
       socket.on('close', () => {
-        if (sedeDeEstaConexion) salasPorSede.get(sedeDeEstaConexion)?.delete(socket);
-        if (usuarioDeEstaConexion) socketsPorUsuario.get(usuarioDeEstaConexion)?.delete(socket);
+        if (sedeDeEstaConexion) quitarDeGrupo(salasPorSede, sedeDeEstaConexion, socket);
+        if (usuarioDeEstaConexion) quitarDeGrupo(socketsPorUsuario, usuarioDeEstaConexion, socket);
       });
     });
 
