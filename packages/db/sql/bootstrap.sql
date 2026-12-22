@@ -3,11 +3,16 @@
 -- y ticket 03). Este archivo lo corren, cada uno por su cuenta y en
 -- paralelo, los `before()` de varios archivos de prueba a la vez contra el
 -- mismo Postgres (en CI, donde todos comparten el servicio de Postgres del
--- workflow) — "IF NOT EXISTS" no es atómico: dos sesiones pueden ver que el
--- rol no existe antes de que cualquiera confirme su CREATE. Según el
--- momento exacto en que coincidan, Postgres lanza "role ya existe"
--- (duplicate_object, el chequeo propio de CREATE ROLE) o un choque directo
--- del índice único de pg_authid (unique_violation) — se atrapan los dos.
+-- workflow). Dos sesiones concurrentes chocan de formas distintas según el
+-- momento exacto: "role ya existe" (duplicate_object) o el índice único de
+-- pg_authid (unique_violation) en el CREATE ROLE, o "tuple concurrently
+-- updated" en el GRANT sobre pg_database más abajo. En vez de atrapar cada
+-- forma de choque una por una, todo el archivo corre bajo un advisory lock
+-- que serializa ejecuciones concurrentes de principio a fin — ninguna
+-- sentencia de aquí abajo puede chocar con otra ejecución de este mismo
+-- archivo si nunca corren a la vez.
+SELECT pg_advisory_lock(hashtext('myrest_bootstrap'));
+
 DO $$
 BEGIN
   CREATE ROLE myrest_migrator LOGIN PASSWORD 'myrest_migrator_local' BYPASSRLS;
@@ -43,3 +48,5 @@ $$;
 -- Postgres 15+ ya no da CREATE en el esquema "public" a PUBLIC por defecto;
 -- el runner de migraciones guarda ahí su tabla de control (_migrations).
 GRANT CREATE ON SCHEMA public TO myrest_migrator;
+
+SELECT pg_advisory_unlock(hashtext('myrest_bootstrap'));
