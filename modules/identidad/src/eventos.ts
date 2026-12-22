@@ -73,6 +73,48 @@ export const usuarioDesactivado = defineEvent({
   },
 });
 
+export const contenidoSesionIniciada = z.object({
+  id_usuario: z.string().uuid(),
+  id_terminal: z.string().min(1),
+  metodo: z.enum(['clave', 'pin']),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Identidad). */
+export const sesionIniciada = defineEvent({
+  tipo: 'sesion.iniciada',
+  version: 1,
+  contenido: contenidoSesionIniciada,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_usuario: '55555555-5555-4555-8555-555555555555',
+      id_terminal: 'caja-1',
+      metodo: 'pin',
+    },
+  },
+});
+
+export const contenidoPinBloqueado = z.object({
+  id_usuario: z.string().uuid(),
+  id_terminal: z.string().min(1),
+  intentos: z.number().int().positive(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Identidad). */
+export const pinBloqueado = defineEvent({
+  tipo: 'pin.bloqueado',
+  version: 1,
+  contenido: contenidoPinBloqueado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_usuario: '55555555-5555-4555-8555-555555555555',
+      id_terminal: 'caja-1',
+      intentos: 5,
+    },
+  },
+});
+
 export const contenidoRolActualizado = z.object({
   id_rol: z.string().uuid(),
   nombre: z.string().min(1),

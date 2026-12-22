@@ -9,13 +9,13 @@ En una terminal compartida se cambia de usuario con un PIN; tras el máximo de i
 - 16
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Con un PIN erróneo repetido se bloquea tras el máximo configurado; un PIN correcto no abre el usuario de otra sede
-- [ ] El contador de intentos fallidos vive en PostgreSQL, no en memoria de la instancia de Cloud Run, para que no se resetee entre instancias o reinicios
-- [ ] El bloqueo también limita por dispositivo, no solo por usuario, para que no se pueda bloquear la cuenta de otra persona a propósito
-- [ ] El PIN se guarda con hash lento
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Con un PIN erróneo repetido se bloquea tras el máximo configurado; un PIN correcto no abre el usuario de otra sede
+- [x] El contador de intentos fallidos vive en PostgreSQL, no en memoria de la instancia de Cloud Run, para que no se resetee entre instancias o reinicios
+- [x] El bloqueo también limita por dispositivo, no solo por usuario, para que no se pueda bloquear la cuenta de otra persona a propósito
+- [x] El PIN se guarda con hash lento
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita
