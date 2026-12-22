@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import { readFileSync } from 'node:fs';
 import { createPool, runMigrations, ensurePostgres, withSede, type EphemeralPostgres } from '@myrest/db';
-import { crearUsuario } from '@myrest/identidad';
+import { crearUsuario, crearRol } from '@myrest/identidad';
 import { aplicarProductoCreado } from '@myrest/pedidos';
 import { crearServidorApi } from './servidor.js';
 import type { FastifyInstance } from 'fastify';
@@ -59,8 +59,17 @@ async function crearSede(): Promise<string> {
   return sedeId;
 }
 
+/** Usuario con un rol que tiene todos los permisos que las rutas de este ticket exigen. */
 async function crearUsuarioActivo(sedeId: string): Promise<string> {
-  const { id } = await crearUsuario(appPool, { sedeId, alias: 'Cajero', idProveedorIdentidad: randomUUID() });
+  const { id: idRol } = await crearRol(appPool, { sedeId, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido'] });
+  const { id } = await crearUsuario(appPool, { sedeId, alias: 'Cajero', idProveedorIdentidad: randomUUID(), idRol });
+  return id;
+}
+
+/** Usuario válido en la sede pero sin ningún permiso (rol vacío). */
+async function crearUsuarioSinPermisos(sedeId: string): Promise<string> {
+  const { id: idRol } = await crearRol(appPool, { sedeId, nombre: 'sin_permisos', permisos: [] });
+  const { id } = await crearUsuario(appPool, { sedeId, alias: 'Invitado', idProveedorIdentidad: randomUUID(), idRol });
   return id;
 }
 
@@ -96,6 +105,68 @@ test('idUsuario que no pertenece a sedeId se rechaza (403)', async () => {
   });
 
   assert.equal(respuesta.statusCode, 403);
+});
+
+test('un usuario sin el permiso que la ruta exige se rechaza (403)', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioSinPermisos(sedeId);
+
+  const respuesta = await app.inject({
+    method: 'POST',
+    url: '/pedidos',
+    headers: { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario },
+    payload: { canal: 'salon', claveIdempotencia: randomUUID() },
+  });
+
+  assert.equal(respuesta.statusCode, 403);
+});
+
+test('el cuerpo de la petición no puede sobrescribir sedeId/idUsuario/pedidoId de la sesión (mass assignment)', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const otraSede = await crearSede();
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  // Intenta redirigir el pedido a otra sede y atribuirlo a otro usuario
+  // mandando esos campos en el cuerpo — ninguno debe ganarle a la sesión.
+  const creado = await app.inject({
+    method: 'POST',
+    url: '/pedidos',
+    headers,
+    payload: { canal: 'salon', claveIdempotencia: randomUUID(), sedeId: otraSede, idUsuario: randomUUID() },
+  });
+  assert.equal(creado.statusCode, 201);
+
+  const pedidosDeOtraSede = await withSede(appPool, otraSede, (client) => client.query('SELECT 1 FROM pedidos').then((r) => r.rows));
+  assert.equal(pedidosDeOtraSede.length, 0); // nada se coló en la otra sede
+
+  const pedidosDeLaSedeReal = await withSede(appPool, sedeId, (client) => client.query('SELECT 1 FROM pedidos').then((r) => r.rows));
+  assert.equal(pedidosDeLaSedeReal.length, 1); // el pedido quedó en la sede real de la sesión
+});
+
+test('el cuerpo de /pedidos/:id/items no puede redirigir el ítem a otro pedido con pedidoId en el body', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const idProducto = await sembrarProducto(sedeId, '1 pollo', 7100);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const creado = await app.inject({ method: 'POST', url: '/pedidos', headers, payload: { canal: 'salon', claveIdempotencia: randomUUID() } });
+  const { id: idPedidoReal } = creado.json();
+
+  const otroIdPedido = randomUUID();
+  const respuesta = await app.inject({
+    method: 'POST',
+    url: `/pedidos/${idPedidoReal}/items`,
+    headers,
+    payload: { idProducto, cantidad: 1, pedidoId: otroIdPedido },
+  });
+
+  assert.equal(respuesta.statusCode, 201);
+  const items = await withSede(appPool, sedeId, (client) =>
+    client.query('SELECT pedido_id FROM pedido_items WHERE id_producto = $1', [idProducto]).then((r) => r.rows),
+  );
+  assert.equal(items.length, 1);
+  assert.equal(items[0]?.pedido_id, idPedidoReal); // nunca otroIdPedido
 });
 
 test('un error de dominio real nunca es un 500 crudo', async () => {

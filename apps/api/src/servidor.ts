@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
-import { perteneceASede } from '@myrest/identidad';
+import { perteneceASede, verificarPermiso, SinPermisoError } from '@myrest/identidad';
 import { actualizarProducto, marcarAgotado, reponerProducto, ProductoInvalidoError } from '@myrest/carta';
 import { crearPedido, agregarItem, confirmarPedido, PedidoInvalidoError, ProductoAgotadoError } from '@myrest/pedidos';
 
@@ -31,6 +31,7 @@ function esUuidCanonico(valor: string): boolean {
 
 /** 400/404/409 para un error de dominio conocido; `undefined` si no lo es (deja que Fastify lo trate como 500). */
 function codigoDeError(error: unknown): number | undefined {
+  if (error instanceof SinPermisoError) return 403;
   if (error instanceof ProductoAgotadoError) return 409;
   if (error instanceof ProductoInvalidoError || error instanceof PedidoInvalidoError) return 400;
   return undefined;
@@ -63,23 +64,36 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
       return;
     }
 
+    // Nunca de `request.body`: lo que manda el cuerpo de la petición no
+    // puede sustituir la identidad ya verificada de la sesión (hallazgo de
+    // seguridad: mass assignment / cross-tenant write, suplantación).
     request.sedeId = sedeId;
     request.idUsuario = idUsuario;
   });
 
-  app.patch<{ Params: { id: string }; Body: Record<string, unknown> }>('/productos/:id', async (request, reply) => {
-    try {
-      await actualizarProducto(pool, { sedeId: request.sedeId, id: request.params.id, ...request.body });
-      return reply.code(204).send();
-    } catch (error) {
-      const codigo = codigoDeError(error);
-      if (!codigo) throw error;
-      return reply.code(codigo).send({ error: (error as Error).message });
-    }
-  });
+  async function exigirPermiso(request: { sedeId: string; idUsuario: string }, permiso: string): Promise<void> {
+    await verificarPermiso(pool, { sedeId: request.sedeId, idUsuario: request.idUsuario, permiso });
+  }
+
+  app.patch<{ Params: { id: string }; Body: { nombre?: string; precio?: number; idCategoria?: string; afectaIgv?: boolean } }>(
+    '/productos/:id',
+    async (request, reply) => {
+      try {
+        await exigirPermiso(request, 'editar_carta');
+        const { nombre, precio, idCategoria, afectaIgv } = request.body;
+        await actualizarProducto(pool, { sedeId: request.sedeId, id: request.params.id, nombre, precio, idCategoria, afectaIgv });
+        return reply.code(204).send();
+      } catch (error) {
+        const codigo = codigoDeError(error);
+        if (!codigo) throw error;
+        return reply.code(codigo).send({ error: (error as Error).message });
+      }
+    },
+  );
 
   app.post<{ Params: { id: string }; Body: { horaReposicion?: string } }>('/productos/:id/agotado', async (request, reply) => {
     try {
+      await exigirPermiso(request, 'editar_carta');
       await marcarAgotado(pool, {
         sedeId: request.sedeId,
         id: request.params.id,
@@ -96,6 +110,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
 
   app.post<{ Params: { id: string } }>('/productos/:id/reponer', async (request, reply) => {
     try {
+      await exigirPermiso(request, 'editar_carta');
       await reponerProducto(pool, { sedeId: request.sedeId, id: request.params.id, marcadoPor: request.idUsuario });
       return reply.code(204).send();
     } catch (error) {
@@ -117,7 +132,19 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
     };
   }>('/pedidos', async (request, reply) => {
     try {
-      const resultado = await crearPedido(pool, { sedeId: request.sedeId, idUsuario: request.idUsuario, ...request.body });
+      await exigirPermiso(request, 'tomar_pedido');
+      const { canal, claveIdempotencia, mesa, idCliente, direccion, zona, telefono } = request.body;
+      const resultado = await crearPedido(pool, {
+        sedeId: request.sedeId,
+        idUsuario: request.idUsuario,
+        canal,
+        claveIdempotencia,
+        mesa,
+        idCliente,
+        direccion,
+        zona,
+        telefono,
+      });
       return reply.code(201).send(resultado);
     } catch (error) {
       const codigo = codigoDeError(error);
@@ -130,7 +157,9 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
     '/pedidos/:id/items',
     async (request, reply) => {
       try {
-        const resultado = await agregarItem(pool, { sedeId: request.sedeId, pedidoId: request.params.id, ...request.body });
+        await exigirPermiso(request, 'tomar_pedido');
+        const { idProducto, cantidad, nota } = request.body;
+        const resultado = await agregarItem(pool, { sedeId: request.sedeId, pedidoId: request.params.id, idProducto, cantidad, nota });
         return reply.code(201).send(resultado);
       } catch (error) {
         const codigo = codigoDeError(error);
@@ -144,6 +173,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
     '/pedidos/:id/confirmar',
     async (request, reply) => {
       try {
+        await exigirPermiso(request, 'tomar_pedido');
         const resultado = await confirmarPedido(pool, { sedeId: request.sedeId, id: request.params.id, motivo: request.body.motivo });
         return reply.code(200).send(resultado);
       } catch (error) {
