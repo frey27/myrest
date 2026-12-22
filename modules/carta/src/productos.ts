@@ -208,13 +208,16 @@ export async function actualizarProducto(
 
   try {
     await withSede(pool, datos.sedeId, async (client) => {
+      // FOR UPDATE: sin esto, dos ediciones concurrentes del mismo producto
+      // podrían leer ambas el estado anterior a la otra y perder una de las
+      // dos al escribir (lost update) — serializa las ediciones por fila.
       const { rows } = await client.query<{
         nombre: string;
         precio: number;
         id_categoria: string;
         afecta_igv: boolean;
         estado: 'activo' | 'oculto';
-      }>('SELECT nombre, precio, id_categoria, afecta_igv, estado FROM productos WHERE id = $1', [datos.id]);
+      }>('SELECT nombre, precio, id_categoria, afecta_igv, estado FROM productos WHERE id = $1 FOR UPDATE', [datos.id]);
       const actual = rows[0];
       if (!actual) return; // no existe en esta sede: nada que actualizar ni publicar
 

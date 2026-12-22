@@ -145,6 +145,24 @@ test('cambiar el precio publica producto.actualizado con el precio anterior', as
   assert.equal(rows[0]?.contenido.precio_anterior, 7100);
 });
 
+test('dos ediciones concurrentes sobre campos distintos del mismo producto no se pisan entre sí', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  const { id } = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+
+  // Si el SELECT-luego-UPDATE no se serializa por fila, cada edición puede
+  // leer el estado anterior a la otra y sobrescribirla con su propia
+  // instantánea (lost update): una de las dos ediciones desaparecería.
+  await Promise.all([
+    actualizarProducto(appPool, { sedeId, id, nombre: '1 pollo entero' }),
+    actualizarProducto(appPool, { sedeId, id, precio: 7500 }),
+  ]);
+
+  const detalle = await obtenerProducto(appPool, { sedeId, id });
+  assert.equal(detalle?.nombre, '1 pollo entero');
+  assert.equal(detalle?.precio, 7500);
+});
+
 test('un combo guarda sus componentes con la estación de cada uno', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
