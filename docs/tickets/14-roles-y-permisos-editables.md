@@ -9,12 +9,12 @@ Roles de fábrica (dueño, encargado, cajero, cocinero, motorizado, portero) y r
 - 13
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Un cajero sin permiso de anular recibe rechazo (403) al llamar a la API, aunque la pantalla no oculte el botón
-- [ ] Cada acción protegida verifica el permiso vigente en el servidor en cada petición, nunca solo en el cliente
-- [ ] Se publica `rol.actualizado` al cambiar un rol
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Un cajero sin permiso de anular recibe rechazo (403) al llamar a la API, aunque la pantalla no oculte el botón
+- [x] Cada acción protegida verifica el permiso vigente en el servidor en cada petición, nunca solo en el cliente
+- [x] Se publica `rol.actualizado` al cambiar un rol
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

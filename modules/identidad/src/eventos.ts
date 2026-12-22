@@ -31,3 +31,24 @@ export const localCreado = defineEvent({
     },
   },
 });
+
+export const contenidoRolActualizado = z.object({
+  id_rol: z.string().uuid(),
+  nombre: z.string().min(1),
+  permisos: z.array(z.string()),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Identidad). */
+export const rolActualizado = defineEvent({
+  tipo: 'rol.actualizado',
+  version: 1,
+  contenido: contenidoRolActualizado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_rol: '44444444-4444-4444-8444-444444444444',
+      nombre: 'cajero',
+      permisos: ['cobrar'],
+    },
+  },
+});

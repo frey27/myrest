@@ -71,7 +71,13 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - Errores/bugs encontrados: ninguno — las 7 pruebas (incluida la de llave foránea `usuarios.sede_id → sedes.id` con `FORCE ROW LEVEL SECURITY` en ambas tablas) pasaron a la primera.
 - Decisión importante, no bug: el adaptador real de Identity Platform no se construyó — el puerto queda con su doble únicamente, igual que Nubefact/impresión, hasta que exista un proyecto real de GCP (ticket 05).
 
+### Ticket 14 — Roles y permisos editables (2026-12-22)
+- Qué se construyó: tabla `roles` (sede, nombre, permisos) y `usuarios.id_rol`; `crearRol()`/`actualizarPermisosDeRol()` publican `rol.actualizado`; `verificarPermiso()` — la verificación de servidor que cualquier módulo futuro llama antes de una acción protegida — consulta el rol vigente en cada llamada, nunca cacheado.
+- Errores/bugs encontrados:
+  - **Falso positivo real del filtro de PII (ticket 12)**: el denylist tenía `nombre` a secas, pero el catálogo de eventos lo usa legítimamente para roles/productos/etc. (`rol.actualizado.nombre`). La prueba de contrato de este evento fallaba con un evento válido. Corregido quitando `nombre` a secas del denylist (quedan las variantes calificadas: `nombrecompleto`, `nombrecliente`, `nombrereal`) y ajustando la prueba del ticket 12 para usar `nombre_cliente`, más fiel a lo que el criterio realmente pide detectar.
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
 - El rol `myrest_worker` (ticket 08) tiene una política RLS permisiva (`USING (true)`) sobre la tabla de outbox — es la única tabla donde ese rol tiene acceso; si se le otorga acceso a una tabla nueva en el futuro, revisar que no hereda ese mismo permiso por accidente.
+- Los 8 roles de fábrica (dueño, administrador, encargado, cajero, mozo, cocinero, despachador, motorizado) de la sección 3 de `docs/referencia/03-mvp-modulos-y-reglas.md` no están sembrados todavía (ticket 14 solo construyó el mecanismo); el dueño del ticket 13 sigue sin `id_rol` asignado.

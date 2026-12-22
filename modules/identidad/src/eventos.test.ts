@@ -1,4 +1,5 @@
 import { generarPruebasDeContrato } from '@myrest/events';
-import { localCreado } from './eventos.js';
+import { localCreado, rolActualizado } from './eventos.js';
 
 generarPruebasDeContrato(localCreado);
+generarPruebasDeContrato(rolActualizado);

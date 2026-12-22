@@ -11,7 +11,11 @@ test('un correo en claro hace fallar la prueba', () => {
 });
 
 test('un nombre real en claro hace fallar la prueba', () => {
-  assert.throws(() => assertSinDatosPersonales({ nombre: 'Ana Torres' }));
+  assert.throws(() => assertSinDatosPersonales({ nombre_cliente: 'Ana Torres' }));
+});
+
+test('un "nombre" a secas no hace fallar la prueba: el catálogo lo usa para roles, productos, etc.', () => {
+  assert.doesNotThrow(() => assertSinDatosPersonales({ nombre: 'cajero' }));
 });
 
 test('un dato personal anidado dentro del contenido también hace fallar la prueba', () => {

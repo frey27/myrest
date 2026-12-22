@@ -1,7 +1,12 @@
+// "nombre" a secas queda fuera a propósito: el catálogo de eventos lo usa
+// legítimamente para roles, productos, locales, etc. (p. ej. rol.actualizado.nombre).
+// El nombre de una persona siempre va calificado ("nombre_cliente") o es un
+// alias/seudónimo (regla 6 de CLAUDE.md) — por eso solo se prohíben las
+// variantes calificadas, nunca la palabra sola.
 const CAMPOS_PROHIBIDOS = new Set([
   'dni', 'ruc', 'pasaporte', 'telefono', 'telefonocliente', 'celular',
   'correo', 'email', 'direccion', 'direccionentrega', 'apellido', 'apellidos',
-  'nombre', 'nombrecompleto', 'nombrecliente', 'pin', 'pinusuario', 'pinhash',
+  'nombrecompleto', 'nombrecliente', 'nombrereal', 'pin', 'pinusuario', 'pinhash',
 ]);
 
 const PATRON_CORREO = /[^\s@]+@[^\s@]+\.[^\s@]+/;

@@ -1,4 +1,6 @@
 export type { ProveedorIdentidad, ResultadoProveedorIdentidad } from './proveedorIdentidad.js';
 export { crearDobleProveedorIdentidad } from './dobleProveedorIdentidad.js';
-export { localCreado, contenidoLocalCreado } from './eventos.js';
+export { localCreado, contenidoLocalCreado, rolActualizado, contenidoRolActualizado } from './eventos.js';
 export { altaDeSedeYDueno, type DatosAltaSede } from './altaSede.js';
+export { crearRol, actualizarPermisosDeRol, asignarRol, type DatosNuevoRol } from './roles.js';
+export { verificarPermiso, SinPermisoError } from './permisos.js';
