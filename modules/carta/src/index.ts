@@ -28,3 +28,11 @@ export {
   type EstadoProducto,
 } from './productos.js';
 export { marcarAgotado, reponerProducto, type DatosMarcarAgotado } from './agotado.js';
+export {
+  previsualizarImportacionCsv,
+  confirmarImportacionCsv,
+  ImportacionCsvInvalidaError,
+  type FilaCsv,
+  type FilaValida,
+  type FilaConError,
+} from './importarCsv.js';

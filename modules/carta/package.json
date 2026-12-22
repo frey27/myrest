@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/agotado.test.js dist/categorias.test.js dist/eventos.test.js dist/productos.test.js",
+    "test": "tsc -p . && node --test dist/agotado.test.js dist/categorias.test.js dist/eventos.test.js dist/importarCsv.test.js dist/productos.test.js",
     "lint": "eslint src"
   },
   "dependencies": {
