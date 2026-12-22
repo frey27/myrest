@@ -87,11 +87,15 @@ test('sin PIN no se puede cancelar un pedido que ya pasó a cocina', async () =>
     autorizadoPorEncargado: idEncargado,
   });
 
-  const { rows } = await workerPool.query<{ contenido: { autorizado_por: string } }>(
-    "SELECT contenido FROM outbox_eventos WHERE tipo = 'pedido.cancelado' AND id_entidad = $1",
+  const { rows } = await workerPool.query<{ actor: string; contenido: { autorizado_por: string } }>(
+    "SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'pedido.cancelado' AND id_entidad = $1",
     [idPedido],
   );
   assert.equal(rows[0]?.contenido.autorizado_por, idEncargado);
+  // Quién pidió la cancelación no se pierde aunque otro (el encargado) la
+  // haya autorizado: el registro durable del evento conserva a ambos
+  // (hallazgo de seguridad: repudiación / vacío de auditoría).
+  assert.equal(rows[0]?.actor, idUsuario);
 });
 
 test('el motivo de cancelación es obligatorio y queda registrado', async () => {

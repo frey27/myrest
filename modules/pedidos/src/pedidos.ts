@@ -488,7 +488,11 @@ export async function cancelarPedido(
       ocurrido_en: new Date().toISOString(),
       id_entidad: datos.pedidoId,
       id_correlacion: randomUUID(),
-      actor: autorizadoPor,
+      // "actor" es quien pidió la cancelación; "autorizado_por" (en el
+      // contenido) es quien respondió por ella — pueden ser personas
+      // distintas (un mozo pide, el encargado autoriza con su PIN). No se
+      // descarta ninguna de las dos (hallazgo de seguridad: repudiación).
+      actor: datos.idUsuario,
       contenido,
     });
   });
