@@ -5,7 +5,13 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist",
+    "test": "tsc -p . && node --test dist/categorias.test.js dist/eventos.test.js dist/productos.test.js",
     "lint": "eslint src"
+  },
+  "dependencies": {
+    "@myrest/db": "*",
+    "@myrest/events": "*",
+    "@myrest/outbox": "*",
+    "pg": "^8.13.1"
   }
 }

@@ -20,6 +20,7 @@ Este archivo manda sobre `docs/referencia/*` (exportados de documentos anteriore
 | Web de pedidos propia | — | v1.5, con pasarela de compra. Es superficie pública: requiere protección (límites, captcha, validación). |
 | Sedes | 3 sedes | 1 sede en piloto; el modelo multi-sede se mantiene. |
 | Nube | ≈US$100/mes | Estimación previa ≈US$91 (~S/315) con Memorystore/Armor; será menor sin ellos (recalcular). Crédito Google US$300 por 90 días cubre el piloto. |
+| Carta — campos de producto (sección 4) | Nombre, descripción corta, foto, precio, categoría, estado, estación, variantes, acompañamientos, combos, IGV | **Suma**: código de producto autogenerado y secuencial (el administrador no lo escribe); "en oferta" con descuento automático (% o monto, se evalúa junto con el motor de descuentos de Pedidos, sección 5 — no es un precio distinto escrito a mano); "complementos" = acompañamientos ya documentados (siguen la estación del producto principal) **más** extras opcionales nuevos con costo adicional (ej. "+ queso S/3"), multi-seleccionables entre sí, a diferencia de las variantes (que son excluyentes: eliges un tamaño, no varios). Nombre abreviado: descartado, no hace falta para el MVP. |
 
 ## Reglas de negocio confirmadas
 - Cobro: efectivo, tarjeta (POS externo), Yape/Plin y transferencia (quedan "por confirmar" en bandeja compartida con alerta de sonido y visual), combinados permitidos.

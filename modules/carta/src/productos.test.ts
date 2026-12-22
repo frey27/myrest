@@ -1,0 +1,248 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { Pool } from 'pg';
+import { readFileSync } from 'node:fs';
+import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
+import { crearCategoria } from './categorias.js';
+import { crearProducto, actualizarProducto, obtenerProducto, ProductoInvalidoError } from './productos.js';
+
+const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
+const dbPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'db');
+const outboxPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'outbox');
+
+let pg: EphemeralPostgres;
+let superPool: Pool;
+let migratorPool: Pool;
+let appPool: Pool;
+let workerPool: Pool;
+
+before(async () => {
+  pg = await ensurePostgres('myrest-carta-productos-test');
+  superPool = new Pool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'postgres', password: 'postgres' });
+  await superPool.query(readFileSync(path.join(dbPkgDir, 'sql', 'bootstrap.sql'), 'utf8'));
+
+  migratorPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_migrator', password: 'myrest_migrator_local' });
+  await runMigrations(migratorPool, path.join(outboxPkgDir, 'migrations'));
+  await runMigrations(migratorPool, path.join(import.meta.dirname, '..', 'migrations'));
+
+  appPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_app', password: 'myrest_app_local' });
+  workerPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_worker', password: 'myrest_worker_local' });
+});
+
+after(async () => {
+  await migratorPool?.end();
+  await appPool?.end();
+  await workerPool?.end();
+  await superPool?.end();
+  pg?.stop();
+});
+
+async function crearCategoriaDePrueba(sedeId: string): Promise<string> {
+  const { id } = await crearCategoria(appPool, { sedeId, nombre: 'Pollo a la brasa' });
+  return id;
+}
+
+test('un producto no puede quedar asignado a una categoría de otra sede', async () => {
+  const sedeA = randomUUID();
+  const sedeB = randomUUID();
+  const categoriaDeB = await crearCategoriaDePrueba(sedeB);
+
+  await assert.rejects(
+    () => crearProducto(appPool, { sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria: categoriaDeB }),
+    ProductoInvalidoError,
+  );
+});
+
+test('un producto no puede llevar como acompañamiento un producto de otra sede', async () => {
+  const sedeA = randomUUID();
+  const sedeB = randomUUID();
+  const categoriaA = await crearCategoriaDePrueba(sedeA);
+  const categoriaB = await crearCategoriaDePrueba(sedeB);
+  const papasDeB = await crearProducto(appPool, { sedeId: sedeB, nombre: 'Papas fritas', precio: 1000, idCategoria: categoriaB });
+
+  await assert.rejects(
+    () =>
+      crearProducto(appPool, {
+        sedeId: sedeA,
+        nombre: '1 pollo',
+        precio: 7100,
+        idCategoria: categoriaA,
+        acompanamientoIds: [papasDeB.id],
+      }),
+    ProductoInvalidoError,
+  );
+});
+
+test('un combo no puede llevar como componente un producto de otra sede', async () => {
+  const sedeA = randomUUID();
+  const sedeB = randomUUID();
+  const categoriaA = await crearCategoriaDePrueba(sedeA);
+  const categoriaB = await crearCategoriaDePrueba(sedeB);
+  const gaseosaDeB = await crearProducto(appPool, { sedeId: sedeB, nombre: 'Gaseosa', precio: 1000, idCategoria: categoriaB });
+
+  await assert.rejects(
+    () =>
+      crearProducto(appPool, {
+        sedeId: sedeA,
+        nombre: 'Combo',
+        precio: 7700,
+        idCategoria: categoriaA,
+        esCombo: true,
+        componentes: [{ productoId: gaseosaDeB.id }],
+      }),
+    ProductoInvalidoError,
+  );
+});
+
+test('un producto de la sede A no aparece en la sede B', async () => {
+  const sedeA = randomUUID();
+  const sedeB = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeA);
+  const { id } = await crearProducto(appPool, { sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria });
+
+  assert.ok(await obtenerProducto(appPool, { sedeId: sedeA, id }));
+  assert.equal(await obtenerProducto(appPool, { sedeId: sedeB, id }), undefined);
+});
+
+test('el código de producto se genera solo, secuencial por sede', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+
+  const primero = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  const segundo = await crearProducto(appPool, { sedeId, nombre: '½ pollo', precio: 4100, idCategoria });
+
+  assert.equal(primero.codigo, 1);
+  assert.equal(segundo.codigo, 2);
+});
+
+test('el código de producto es secuencial por sede, no global', async () => {
+  const sedeA = randomUUID();
+  const sedeB = randomUUID();
+  const categoriaA = await crearCategoriaDePrueba(sedeA);
+  const categoriaB = await crearCategoriaDePrueba(sedeB);
+
+  await crearProducto(appPool, { sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria: categoriaA });
+  const primeroDeB = await crearProducto(appPool, { sedeId: sedeB, nombre: '1 pollo', precio: 7100, idCategoria: categoriaB });
+
+  assert.equal(primeroDeB.codigo, 1);
+});
+
+test('cambiar el precio publica producto.actualizado con el precio anterior', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  const { id } = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+
+  await actualizarProducto(appPool, { sedeId, id, precio: 7500 });
+
+  const { rows } = await workerPool.query<{ contenido: { precio: number; precio_anterior?: number } }>(
+    "SELECT contenido FROM outbox_eventos WHERE tipo = 'producto.actualizado' AND id_entidad = $1",
+    [id],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.contenido.precio, 7500);
+  assert.equal(rows[0]?.contenido.precio_anterior, 7100);
+});
+
+test('un combo guarda sus componentes con la estación de cada uno', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  const pollo = await crearProducto(appPool, { sedeId, nombre: 'Pollo (horno)', precio: 7100, idCategoria, estacion: 'horno' });
+  const gaseosa = await crearProducto(appPool, { sedeId, nombre: 'Gaseosa (despacho)', precio: 1000, idCategoria, estacion: 'despacho' });
+
+  const combo = await crearProducto(appPool, {
+    sedeId,
+    nombre: 'Combo pollo + gaseosa',
+    precio: 7700,
+    idCategoria,
+    esCombo: true,
+    componentes: [{ productoId: pollo.id }, { productoId: gaseosa.id }],
+  });
+
+  const detalle = await obtenerProducto(appPool, { sedeId, id: combo.id });
+  assert.equal(detalle?.componentes?.length, 2);
+  const estaciones = detalle?.componentes?.map((c) => c.estacion).sort();
+  assert.deepEqual(estaciones, ['despacho', 'horno']);
+});
+
+test('marcar un producto en oferta exige un descuento', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+
+  await assert.rejects(
+    () => crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria, enOferta: true }),
+    ProductoInvalidoError,
+  );
+});
+
+test('un descuento de tipo porcentaje mayor a 100 se rechaza', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+
+  await assert.rejects(
+    () =>
+      crearProducto(appPool, {
+        sedeId,
+        nombre: '1 pollo',
+        precio: 7100,
+        idCategoria,
+        enOferta: true,
+        descuento: { tipo: 'porcentaje', valor: 150 },
+      }),
+    ProductoInvalidoError,
+  );
+});
+
+test('en oferta con un descuento válido se guarda sin error', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+
+  const { id } = await crearProducto(appPool, {
+    sedeId,
+    nombre: '1 pollo',
+    precio: 7100,
+    idCategoria,
+    enOferta: true,
+    descuento: { tipo: 'porcentaje', valor: 20 },
+  });
+
+  const detalle = await obtenerProducto(appPool, { sedeId, id });
+  assert.equal(detalle?.enOferta, true);
+  assert.deepEqual(detalle?.descuento, { tipo: 'porcentaje', valor: 20 });
+});
+
+test('las variantes y los extras con costo quedan en listas separadas', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+
+  const { id } = await crearProducto(appPool, {
+    sedeId,
+    nombre: '1 pollo',
+    precio: 7100,
+    idCategoria,
+    variantes: [{ nombre: '1 pollo' }, { nombre: '½ pollo', ajustePrecio: -3000 }],
+    extras: [{ nombre: '+ Queso', precio: 300 }, { nombre: '+ Papas extra', precio: 500 }],
+  });
+
+  const detalle = await obtenerProducto(appPool, { sedeId, id });
+  assert.equal(detalle?.variantes?.length, 2);
+  assert.equal(detalle?.extras?.length, 2);
+});
+
+test('los acompañamientos referencian otros productos de la misma sede', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  const papas = await crearProducto(appPool, { sedeId, nombre: 'Papas fritas', precio: 1000, idCategoria });
+
+  const { id } = await crearProducto(appPool, {
+    sedeId,
+    nombre: '1 pollo',
+    precio: 7100,
+    idCategoria,
+    acompanamientoIds: [papas.id],
+  });
+
+  const detalle = await obtenerProducto(appPool, { sedeId, id });
+  assert.deepEqual(detalle?.acompanamientoIds, [papas.id]);
+});

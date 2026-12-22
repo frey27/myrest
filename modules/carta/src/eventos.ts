@@ -1,0 +1,67 @@
+import { z } from 'zod';
+import { defineEvent } from '@myrest/events';
+
+const basePayload = {
+  id_evento: '11111111-1111-4111-8111-111111111111',
+  id_local: '22222222-2222-4222-8222-222222222222',
+  ocurrido_en: '2026-01-01T12:00:00Z',
+  id_entidad: '66666666-6666-4666-8666-666666666666',
+  id_correlacion: '33333333-3333-4333-8333-333333333333',
+  actor: 'sistema-carta',
+};
+
+export const contenidoProductoCreado = z.object({
+  id_producto: z.string().uuid(),
+  nombre: z.string().min(1),
+  id_categoria: z.string().uuid(),
+  precio: z.number().int().nonnegative(),
+  afecta_igv: z.boolean(),
+  activo: z.boolean(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Carta). */
+export const productoCreado = defineEvent({
+  tipo: 'producto.creado',
+  version: 1,
+  contenido: contenidoProductoCreado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_producto: '66666666-6666-4666-8666-666666666666',
+      nombre: '1 pollo',
+      id_categoria: '77777777-7777-4777-8777-777777777777',
+      precio: 7100,
+      afecta_igv: true,
+      activo: true,
+    },
+  },
+});
+
+export const contenidoProductoActualizado = z.object({
+  id_producto: z.string().uuid(),
+  nombre: z.string().min(1),
+  id_categoria: z.string().uuid(),
+  precio: z.number().int().nonnegative(),
+  afecta_igv: z.boolean(),
+  activo: z.boolean(),
+  precio_anterior: z.number().int().nonnegative().optional(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Carta). */
+export const productoActualizado = defineEvent({
+  tipo: 'producto.actualizado',
+  version: 1,
+  contenido: contenidoProductoActualizado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_producto: '66666666-6666-4666-8666-666666666666',
+      nombre: '1 pollo',
+      id_categoria: '77777777-7777-4777-8777-777777777777',
+      precio: 7500,
+      afecta_igv: true,
+      activo: true,
+      precio_anterior: 7100,
+    },
+  },
+});
