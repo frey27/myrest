@@ -66,16 +66,45 @@ test('sin PIN, un producto agotado se sigue rechazando con el flujo real de agre
 
 test('sin PIN, agregarItemForzado también se rechaza', async () => {
   const sedeId = randomUUID();
+  const idMesero = randomUUID();
   const { idPedido, idProducto } = await pedidoConProductoAgotado(sedeId);
 
   await assert.rejects(
-    () => agregarItemForzado(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 1, autorizadoPorEncargado: '' }),
+    () =>
+      agregarItemForzado(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 1, idUsuario: idMesero, autorizadoPorEncargado: '' }),
+    PedidoInvalidoError,
+  );
+});
+
+test('un producto que no está agotado no se puede "forzar": se dirige a agregarItem', async () => {
+  const sedeId = randomUUID();
+  const idMesero = randomUUID();
+  const idEncargado = randomUUID();
+  const idProducto = randomUUID();
+  await aplicarProductoCreado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto, nombre: '1 pollo', precio: 7100, activo: true },
+  });
+  const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario: idMesero, claveIdempotencia: randomUUID() });
+
+  await assert.rejects(
+    () =>
+      agregarItemForzado(appPool, {
+        sedeId,
+        pedidoId: idPedido,
+        idProducto,
+        cantidad: 1,
+        idUsuario: idMesero,
+        autorizadoPorEncargado: idEncargado,
+      }),
     PedidoInvalidoError,
   );
 });
 
 test('con PIN de encargado, el producto agotado se agrega y el pedido queda marcado como venta forzada', async () => {
   const sedeId = randomUUID();
+  const idMesero = randomUUID();
   const idEncargado = randomUUID();
   const { idPedido, idProducto } = await pedidoConProductoAgotado(sedeId);
 
@@ -84,6 +113,7 @@ test('con PIN de encargado, el producto agotado se agrega y el pedido queda marc
     pedidoId: idPedido,
     idProducto,
     cantidad: 1,
+    idUsuario: idMesero,
     autorizadoPorEncargado: idEncargado,
   });
 
@@ -95,8 +125,9 @@ test('con PIN de encargado, el producto agotado se agrega y el pedido queda marc
   assert.equal(rows[0]?.tiene_venta_forzada, true);
 });
 
-test('se publica venta_forzada.registrada con el responsable y el producto', async () => {
+test('se publica venta_forzada.registrada con el responsable y el producto, y conserva quién lo pidió', async () => {
   const sedeId = randomUUID();
+  const idMesero = randomUUID();
   const idEncargado = randomUUID();
   const { idPedido, idProducto } = await pedidoConProductoAgotado(sedeId);
 
@@ -105,14 +136,16 @@ test('se publica venta_forzada.registrada con el responsable y el producto', asy
     pedidoId: idPedido,
     idProducto,
     cantidad: 1,
+    idUsuario: idMesero,
     autorizadoPorEncargado: idEncargado,
   });
 
-  const { rows } = await workerPool.query<{ contenido: { id_pedido: string; id_producto: string; autorizado_por: string } }>(
-    "SELECT contenido FROM outbox_eventos WHERE tipo = 'venta_forzada.registrada' AND id_entidad = $1",
-    [idPedido],
-  );
+  const { rows } = await workerPool.query<{
+    actor: string;
+    contenido: { id_pedido: string; id_producto: string; autorizado_por: string };
+  }>("SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'venta_forzada.registrada' AND id_entidad = $1", [idPedido]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.contenido.id_producto, idProducto);
   assert.equal(rows[0]?.contenido.autorizado_por, idEncargado);
+  assert.equal(rows[0]?.actor, idMesero);
 });

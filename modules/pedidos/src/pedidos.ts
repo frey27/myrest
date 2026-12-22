@@ -503,12 +503,23 @@ export async function cancelarPedido(
 /**
  * Agrega a un pedido en borrador un producto marcado agotado, con PIN del
  * encargado (`autorizadoPorEncargado`, siempre obligatorio — a diferencia
- * de `agregarItem`, que sigue rechazando un agotado sin esto). Marca el
- * pedido como venta forzada y publica `venta_forzada.registrada`.
+ * de `agregarItem`, que sigue rechazando un agotado sin esto). `idUsuario`
+ * es quien pide la venta forzada (puede ser otra persona distinta del
+ * encargado que autoriza con su PIN) y queda como `actor` del evento,
+ * igual que `cancelarPedido` separa a quien pide de quien autoriza. Marca
+ * el pedido como venta forzada y publica `venta_forzada.registrada`.
  */
 export async function agregarItemForzado(
   pool: Pool,
-  datos: { sedeId: string; pedidoId: string; idProducto: string; cantidad: number; nota?: string; autorizadoPorEncargado: string },
+  datos: {
+    sedeId: string;
+    pedidoId: string;
+    idProducto: string;
+    cantidad: number;
+    nota?: string;
+    idUsuario: string;
+    autorizadoPorEncargado: string;
+  },
 ): Promise<{ id: string }> {
   if (!datos.autorizadoPorEncargado) {
     throw new PedidoInvalidoError('se requiere autorización del encargado para vender un producto agotado');
@@ -527,6 +538,9 @@ export async function agregarItemForzado(
     const producto = await obtenerProductoEspejo(client, { sedeId: datos.sedeId, idProducto: datos.idProducto });
     if (!producto) {
       throw new ProductoAgotadoError('el producto no está disponible para agregarlo a un pedido');
+    }
+    if (producto.disponible) {
+      throw new PedidoInvalidoError('el producto no está agotado; agrégalo con agregarItem en vez de forzar la venta');
     }
 
     const id = randomUUID();
@@ -551,7 +565,7 @@ export async function agregarItemForzado(
       ocurrido_en: new Date().toISOString(),
       id_entidad: datos.pedidoId,
       id_correlacion: randomUUID(),
-      actor: datos.autorizadoPorEncargado,
+      actor: datos.idUsuario,
       contenido,
     });
 

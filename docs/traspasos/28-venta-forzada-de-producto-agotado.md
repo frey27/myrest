@@ -11,6 +11,12 @@
 ## Alcance
 Solo opera sobre un pedido `'borrador'` (mismo alcance que `agregarItem`, ticket 23 — el ticket 28 solo está "bloqueado por 23", no por 24/25). Forzar la venta de un producto agotado en un pedido ya confirmado (`'enviado'`) no se construyó aquí; si hace falta, sería una extensión de `modificarPedido` (ticket 25) en un ticket aparte.
 
+## Hallazgos de seguridad sobre el commit
+La revisión automática encontró 3 hallazgos; 2 corregidos:
+
+- **[Medio, documentado, no corregido] Autorización no verificable**: mismo hallazgo que los tickets 25 y 26 (`autorizadoPorEncargado` es un id que cualquiera puede pasar); no se repite la explicación, ver el traspaso del ticket 25.
+- **[Medio, corregido] La función no exigía que el producto estuviera realmente agotado**: solo rechazaba si el producto no existía en el espejo en absoluto, pero aceptaba uno perfectamente disponible — permitiendo "forzar" ventas que no necesitaban forzarse en absoluto, diluyendo lo que significa un registro de `venta_forzada.registrada`. Corregido: ahora rechaza explícitamente si `producto.disponible` es verdadero, dirigiendo a `agregarItem` en su lugar.
+- **[Medio, corregido] Vacío de auditoría / repudiación**: igual que el ticket 26, `actor` usaba directamente `autorizadoPorEncargado`, sin lugar para registrar que quien pide la venta forzada (un mesero, por ejemplo) puede ser distinto de quien la autoriza con su PIN (el encargado). Corregido: se agregó `idUsuario` (obligatorio, quien pide la acción) como parámetro nuevo; `actor` ahora es `idUsuario`, `autorizado_por` en el contenido del evento sigue siendo el encargado.
+
 ## Pendiente
-- Mismo hallazgo de autorización no verificable que los tickets 25 y 26 (`autorizadoPorEncargado` es un id que cualquiera puede pasar); no se repite la explicación, ver el traspaso del ticket 25.
 - Siguiente paso sugerido: ticket 22 (carga inicial de la carta, marcado `needs-info`) o retomar la pregunta abierta del ticket 24 antes de construir Cocina (épica E6), de la que depende el ticket 27.
