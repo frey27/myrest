@@ -26,6 +26,10 @@ El helper de prueba de `apps/api` creaba un rol llamado `'cajero'` fijo — la p
 ## CI
 Se agregó un paso (`npx playwright install --with-deps chromium`, en `tests/e2e`) antes de `build`/`lint`/`test`. El resto de la suite de Playwright reutiliza el servicio de Postgres que CI ya levanta (vía el mismo atajo de `ensurePostgres`: si `PGPORT` ya está en el entorno, lo usa tal cual en vez de levantar su propio contenedor).
 
+## Hallazgos de seguridad sobre el commit
+- **[Medio, corregido] `apps/api` escuchaba en `0.0.0.0`**: alcanzable desde cualquier máquina de la red, no solo localhost. Corregido: por defecto escucha solo en `127.0.0.1` (`HOST` de entorno para ensancharlo explícitamente si algún día hace falta).
+- **[Alto, documentado, no corregido] `GET /usuarios` entrega la lista completa de `idUsuario` de la sede sin ninguna autenticación**: y `idUsuario` es justo el valor que, sin firmar, actúa como credencial de sesión en el resto de la API (tickets 15/30). No es un hallazgo nuevo en el fondo — es la misma simplificación ya aceptada por el dueño (sesión sin firmar, piloto en red de confianza) aplicada a una tercera superficie — pero sí es la primera vez que esa simplificación significa "regalar la lista completa de credenciales válidas" en vez de solo "no verificar la que ya tenías". No se corrige inventando una pieza de autenticación propia (PIN/terminal autorizada) que el proyecto ya decidió no construir hasta Identity Platform; queda documentado aquí explícitamente para que quede claro antes de exponer esto a una red que no sea de confianza.
+
 ## Pendiente
 - `apps/web` no tiene todavía ninguna otra pantalla (eso es ticket 21, hecho en este mismo turno, y 29).
 - `dev-seed.mjs` sigue dejando dos usuarios sin PIN asignado (no hace falta para la pantalla "quién soy"; si en algún momento se necesita autorizar PIN en una terminal, falta sembrarlo).

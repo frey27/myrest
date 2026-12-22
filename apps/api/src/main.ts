@@ -11,5 +11,9 @@ const pool = createPool({
 
 const app = crearServidorApi(pool);
 const puerto = Number(process.env.PORT ?? 3001);
-await app.listen({ port: puerto, host: '0.0.0.0' });
-console.log(`apps/api escuchando en :${puerto}`);
+// Solo loopback por defecto: la sesión es {sedeId, idUsuario} sin firmar
+// (ticket 15/30), así que este servicio no debe quedar alcanzable desde
+// otra máquina salvo que alguien lo pida explícitamente con HOST.
+const host = process.env.HOST ?? '127.0.0.1';
+await app.listen({ port: puerto, host });
+console.log(`apps/api escuchando en ${host}:${puerto}`);
