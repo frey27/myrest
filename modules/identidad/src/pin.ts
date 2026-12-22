@@ -7,9 +7,15 @@ import { sesionIniciada, pinBloqueado } from './eventos.js';
 
 export class PinBloqueadoError extends Error {}
 export class PinIncorrectoError extends Error {}
+export class PinFormatoInvalidoError extends Error {}
 
-/** Parámetro del MVP (docs/referencia/03-mvp-modulos-y-reglas.md, sección 3); el ticket 18 lo hace configurable por sede. */
+/** Parámetros del MVP (docs/referencia/03-mvp-modulos-y-reglas.md, sección 3); el ticket 18 los hace configurables por sede. */
 const MAX_INTENTOS_POR_DEFECTO = 5;
+const LARGO_PIN_POR_DEFECTO = 4;
+
+function validarFormato(pin: string, largo: number): void {
+  if (!new RegExp(`^\\d{${largo}}$`).test(pin)) throw new PinFormatoInvalidoError();
+}
 
 export interface DatosAsignarPin {
   sedeId: string;
@@ -18,9 +24,32 @@ export interface DatosAsignarPin {
 }
 
 /** Guarda el PIN de un usuario con hash lento — nunca en texto plano. */
-export async function asignarPin(pool: Pool, datos: DatosAsignarPin): Promise<void> {
+export async function asignarPin(pool: Pool, datos: DatosAsignarPin, opciones: { largoPin?: number } = {}): Promise<void> {
+  validarFormato(datos.pin, opciones.largoPin ?? LARGO_PIN_POR_DEFECTO);
   const hash = await hashPin(datos.pin);
   await withSede(pool, datos.sedeId, (client) => client.query('UPDATE usuarios SET pin_hash = $1 WHERE id = $2', [hash, datos.idUsuario]));
+}
+
+export interface DatosAutorizarTerminal {
+  sedeId: string;
+  idTerminal: string;
+}
+
+/**
+ * Registra una terminal como autorizada para cambio rápido por PIN
+ * (docs/referencia/03-..., sección 3, regla 4: "solo en dispositivos que un
+ * administrador autorizó"). Sin este registro, `id_terminal` sería un campo
+ * del mensaje sin autenticar que cualquiera puede rotar para que el
+ * contador de intentos nunca llegue al máximo (hallazgo de la revisión de
+ * seguridad automática).
+ */
+export async function autorizarTerminal(pool: Pool, datos: DatosAutorizarTerminal): Promise<void> {
+  await withSede(pool, datos.sedeId, (client) =>
+    client.query('INSERT INTO terminales_autorizados (sede_id, id_terminal) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+      datos.sedeId,
+      datos.idTerminal,
+    ]),
+  );
 }
 
 export interface DatosIniciarSesionConPin {
@@ -47,17 +76,12 @@ type Resultado = 'ok' | 'incorrecto' | 'bloqueado';
 export async function iniciarSesionConPin(
   pool: Pool,
   datos: DatosIniciarSesionConPin,
-  opciones: { maxIntentos?: number } = {},
+  opciones: { maxIntentos?: number; largoPin?: number } = {},
 ): Promise<void> {
   const maxIntentos = opciones.maxIntentos ?? MAX_INTENTOS_POR_DEFECTO;
+  validarFormato(datos.pin, opciones.largoPin ?? LARGO_PIN_POR_DEFECTO);
 
   const resultado = await withSede(pool, datos.sedeId, async (client): Promise<Resultado> => {
-    const { rows: bloqueoRows } = await client.query<{ bloqueado: boolean }>(
-      'SELECT bloqueado FROM pin_intentos WHERE id_usuario = $1 AND id_terminal = $2',
-      [datos.idUsuario, datos.idTerminal],
-    );
-    if (bloqueoRows[0]?.bloqueado) return 'bloqueado';
-
     const { rows: usuarioRows } = await client.query<{ pin_hash: string | null }>(
       'SELECT pin_hash FROM usuarios WHERE id = $1 AND activo = true',
       [datos.idUsuario],
@@ -70,16 +94,43 @@ export async function iniciarSesionConPin(
     // el intento.
     if (usuarioRows.length === 0) return 'incorrecto';
 
+    const { rows: terminalRows } = await client.query(
+      'SELECT 1 FROM terminales_autorizados WHERE sede_id = $1 AND id_terminal = $2',
+      [datos.sedeId, datos.idTerminal],
+    );
+    // Igual que arriba: una terminal no autorizada no tiene fila que
+    // referenciar, y sin este corte temprano cualquiera podría rotar
+    // id_terminal en cada intento para que el contador nunca llegue al
+    // máximo (hallazgo de la revisión de seguridad automática).
+    if (terminalRows.length === 0) return 'incorrecto';
+
+    // Se reserva la fila y se toma con FOR UPDATE ANTES de decidir nada: así
+    // dos intentos concurrentes sobre el mismo (usuario, terminal) se
+    // serializan — ninguno puede leer "no bloqueado" basado en un estado que
+    // el otro está a punto de cambiar (hallazgo de la revisión de seguridad
+    // automática: TOCTOU que permitía "ganarle" al bloqueo con un PIN
+    // correcto llegado en el instante exacto).
+    await client.query(
+      `INSERT INTO pin_intentos (sede_id, id_usuario, id_terminal, intentos_fallidos, bloqueado)
+       VALUES ($1, $2, $3, 0, false)
+       ON CONFLICT (id_usuario, id_terminal) DO NOTHING`,
+      [datos.sedeId, datos.idUsuario, datos.idTerminal],
+    );
+    const { rows: filaRows } = await client.query<{ intentos_fallidos: number; bloqueado: boolean }>(
+      'SELECT intentos_fallidos, bloqueado FROM pin_intentos WHERE id_usuario = $1 AND id_terminal = $2 FOR UPDATE',
+      [datos.idUsuario, datos.idTerminal],
+    );
+    const fila = filaRows[0]!;
+    if (fila.bloqueado) return 'bloqueado';
+
     const hashAlmacenado = usuarioRows[0]!.pin_hash;
     const coincide = hashAlmacenado ? await verificarPin(datos.pin, hashAlmacenado) : false;
 
     if (coincide) {
-      await client.query(
-        `INSERT INTO pin_intentos (sede_id, id_usuario, id_terminal, intentos_fallidos, bloqueado)
-         VALUES ($1, $2, $3, 0, false)
-         ON CONFLICT (id_usuario, id_terminal) DO UPDATE SET intentos_fallidos = 0, bloqueado = false`,
-        [datos.sedeId, datos.idUsuario, datos.idTerminal],
-      );
+      await client.query('UPDATE pin_intentos SET intentos_fallidos = 0, bloqueado = false WHERE id_usuario = $1 AND id_terminal = $2', [
+        datos.idUsuario,
+        datos.idTerminal,
+      ]);
       await appendToOutbox(client, {
         id_evento: randomUUID(),
         id_local: datos.sedeId,
@@ -94,21 +145,16 @@ export async function iniciarSesionConPin(
       return 'ok';
     }
 
-    const { rows: intentoRows } = await client.query<{ intentos_fallidos: number }>(
-      `INSERT INTO pin_intentos (sede_id, id_usuario, id_terminal, intentos_fallidos, bloqueado)
-       VALUES ($1, $2, $3, 1, false)
-       ON CONFLICT (id_usuario, id_terminal) DO UPDATE SET intentos_fallidos = pin_intentos.intentos_fallidos + 1
-       RETURNING intentos_fallidos`,
-      [datos.sedeId, datos.idUsuario, datos.idTerminal],
-    );
-    const intentos = intentoRows[0]!.intentos_fallidos;
-
-    if (intentos < maxIntentos) return 'incorrecto';
-
-    await client.query('UPDATE pin_intentos SET bloqueado = true WHERE id_usuario = $1 AND id_terminal = $2', [
+    const intentos = fila.intentos_fallidos + 1;
+    const bloquearAhora = intentos >= maxIntentos;
+    await client.query('UPDATE pin_intentos SET intentos_fallidos = $1, bloqueado = $2 WHERE id_usuario = $3 AND id_terminal = $4', [
+      intentos,
+      bloquearAhora,
       datos.idUsuario,
       datos.idTerminal,
     ]);
+    if (!bloquearAhora) return 'incorrecto';
+
     await appendToOutbox(client, {
       id_evento: randomUUID(),
       id_local: datos.sedeId,

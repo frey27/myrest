@@ -21,9 +21,12 @@ export { perteneceASede } from './sesion.js';
 export { crearUsuario, desactivarUsuario, type DatosNuevoUsuario } from './usuarios.js';
 export {
   asignarPin,
+  autorizarTerminal,
   iniciarSesionConPin,
   PinBloqueadoError,
   PinIncorrectoError,
+  PinFormatoInvalidoError,
   type DatosAsignarPin,
+  type DatosAutorizarTerminal,
   type DatosIniciarSesionConPin,
 } from './pin.js';

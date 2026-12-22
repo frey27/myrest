@@ -6,7 +6,7 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import { createPool, withSede, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
 import { crearUsuario, desactivarUsuario } from './usuarios.js';
-import { asignarPin, iniciarSesionConPin, PinBloqueadoError, PinIncorrectoError } from './pin.js';
+import { asignarPin, autorizarTerminal, iniciarSesionConPin, PinBloqueadoError, PinIncorrectoError, PinFormatoInvalidoError } from './pin.js';
 import { contenidoSesionIniciada, contenidoPinBloqueado } from './eventos.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
@@ -52,6 +52,7 @@ test('un PIN correcto inicia sesión y publica sesion.iniciada con su ficha del 
   const sedeId = await crearSede();
   const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
 
   await iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '1234' });
 
@@ -67,6 +68,7 @@ test('un PIN incorrecto rechaza sin bloquear, mientras no se alcance el máximo'
   const sedeId = await crearSede();
   const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
 
   await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }), PinIncorrectoError);
 
@@ -78,6 +80,7 @@ test('tras el máximo de intentos fallidos configurado, se bloquea y publica pin
   const sedeId = await crearSede();
   const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
 
   await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 2 }), PinIncorrectoError);
   await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 2 }), PinBloqueadoError);
@@ -95,6 +98,7 @@ test('una vez bloqueado, ni siquiera el PIN correcto abre sesión', async () => 
   const sedeId = await crearSede();
   const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
 
   await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 1 }), PinBloqueadoError);
   await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '1234' }, { maxIntentos: 1 }), PinBloqueadoError);
@@ -104,6 +108,8 @@ test('el bloqueo es por (usuario, terminal): otra terminal del mismo usuario sig
   const sedeId = await crearSede();
   const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
   await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-2' });
 
   await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 1 }), PinBloqueadoError);
 
@@ -116,6 +122,7 @@ test('el bloqueo es por (usuario, terminal): no se puede bloquear a otro usuario
   await asignarPin(appPool, { sedeId, idUsuario: usuarioAtacado, pin: '1234' });
   const { id: otroUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-2', idProveedorIdentidad: 'proveedor-y' });
   await asignarPin(appPool, { sedeId, idUsuario: otroUsuario, pin: '5678' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
 
   await assert.rejects(
     () => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario: usuarioAtacado, pin: '0000' }, { maxIntentos: 1 }),
@@ -148,6 +155,78 @@ test('un usuario desactivado no puede iniciar sesión con su PIN aunque sea corr
   await desactivarUsuario(appPool, { sedeId, idUsuario });
 
   await assert.rejects(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '1234' }), PinIncorrectoError);
+});
+
+test('rotar id_terminal en cada intento no evita el bloqueo: una terminal no autorizada nunca cuenta ni abre sesión', async () => {
+  const sedeId = await crearSede();
+  const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
+  await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+
+  // Sin ninguna terminal autorizada, ni rotar el id en cada intento ni
+  // mandar el PIN correcto abren sesión — no hay nada que "ganarle" al
+  // contador porque nunca se llega a contar.
+  for (let i = 0; i < 20; i++) {
+    await assert.rejects(
+      () => iniciarSesionConPin(appPool, { sedeId, idTerminal: `terminal-fantasma-${i}`, idUsuario, pin: '1234' }),
+      PinIncorrectoError,
+    );
+  }
+});
+
+test('asignar un PIN con un formato inválido se rechaza antes de guardar nada', async () => {
+  const sedeId = await crearSede();
+  const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
+
+  await assert.rejects(() => asignarPin(appPool, { sedeId, idUsuario, pin: 'abcd' }), PinFormatoInvalidoError);
+  await assert.rejects(() => asignarPin(appPool, { sedeId, idUsuario, pin: '123' }), PinFormatoInvalidoError);
+});
+
+test('iniciar sesión con un PIN de formato inválido se rechaza sin contar como intento', async () => {
+  const sedeId = await crearSede();
+  const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
+  await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+
+  await assert.rejects(
+    () => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: 'abcd' }),
+    PinFormatoInvalidoError,
+  );
+  // El PIN correcto todavía funciona: el intento de formato inválido no contó.
+  await assert.doesNotReject(() => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '1234' }));
+});
+
+test('intentos concurrentes sobre la misma (usuario, terminal) no permiten "ganarle" al bloqueo', async () => {
+  const sedeId = await crearSede();
+  const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
+  await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+
+  // 5 intentos incorrectos a la vez con máximo 3: si no se serializaran por
+  // fila, varios podrían leer "no bloqueado" antes de que cualquiera
+  // confirmara el bloqueo, y el conteo final podría no reflejar los 5.
+  const resultados = await Promise.allSettled(
+    Array.from({ length: 5 }, () => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '0000' }, { maxIntentos: 3 })),
+  );
+  assert.ok(resultados.every((r) => r.status === 'rejected'));
+
+  const { rows } = await workerPool.query('SELECT 1 FROM outbox_eventos WHERE id_entidad = $1 AND tipo = $2', [
+    idUsuario,
+    'pin.bloqueado',
+  ]);
+  // Se publica exactamente una vez, aunque varias de las 5 llamadas hayan
+  // cruzado el umbral en algún momento de la serialización.
+  assert.equal(rows.length, 1);
+
+  const { rows: filaRows } = await withSede(appPool, sedeId, (client) =>
+    client.query<{ intentos_fallidos: number; bloqueado: boolean }>(
+      'SELECT intentos_fallidos, bloqueado FROM pin_intentos WHERE id_usuario = $1 AND id_terminal = $2',
+      [idUsuario, 'caja-1'],
+    ),
+  );
+  // Una vez bloqueado (al llegar al máximo) los intentos restantes ya no
+  // cuentan: el contador queda exactamente en el máximo, no en 5.
+  assert.equal(filaRows[0]!.bloqueado, true);
+  assert.equal(filaRows[0]!.intentos_fallidos, 3);
 });
 
 test('el PIN se guarda con hash, nunca en texto plano', async () => {
