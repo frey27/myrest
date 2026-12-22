@@ -184,6 +184,56 @@ test('tras una desconexión, lo publicado mientras tanto no se reproduce: hay qu
   }
 });
 
+test('un mensaje mal formado no tumba el servicio: la conexión sigue respondiendo normalmente', async () => {
+  const { sedeId, idUsuario } = await crearSedeConUsuario();
+  const servidor = await crearServidorTiempoReal(appPool);
+
+  try {
+    const socket = conectar(servidor.puerto);
+    await esperarAbierto(socket);
+
+    socket.send('esto no es JSON');
+    socket.send(JSON.stringify({ tipo: 'otra-cosa' }));
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId: 42, idUsuario: null }));
+
+    // Tras los mensajes inválidos, un "unirse" correcto debe seguir
+    // funcionando — ni el socket ni el servicio quedaron en mal estado.
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId, idUsuario }));
+    assert.equal((await esperarMensaje(socket))['tipo'], 'unido');
+
+    socket.close();
+  } finally {
+    await servidor.cerrar();
+  }
+});
+
+test('un segundo "unirse" en la misma conexión no cambia de sala en silencio', async () => {
+  const { sedeId: sedeA, idUsuario: usuarioA } = await crearSedeConUsuario();
+  const { sedeId: sedeB, idUsuario: usuarioB } = await crearSedeConUsuario();
+  const servidor = await crearServidorTiempoReal(appPool);
+
+  try {
+    const socket = conectar(servidor.puerto);
+    await esperarAbierto(socket);
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId: sedeA, idUsuario: usuarioA }));
+    assert.equal((await esperarMensaje(socket))['tipo'], 'unido');
+
+    // Este segundo intento se ignora: la conexión ya está unida a sedeA.
+    socket.send(JSON.stringify({ tipo: 'unirse', sedeId: sedeB, idUsuario: usuarioB }));
+
+    const noDebeLlegarNada = esperarMensaje(socket, 300).catch(() => null);
+    assert.equal(await noDebeLlegarNada, null);
+
+    const mensajeDeA = esperarMensaje(socket);
+    servidor.difundir(sedeA, { tipo: 'aviso' });
+    assert.equal((await mensajeDeA)['tipo'], 'aviso', 'sigue perteneciendo a sedeA, no a sedeB');
+
+    socket.close();
+  } finally {
+    await servidor.cerrar();
+  }
+});
+
 test('un evento real de Pub/Sub se enruta solo a la sala de su propia sede', async () => {
   const { sedeId: sedeA, idUsuario: usuarioA } = await crearSedeConUsuario();
   const { sedeId: sedeB, idUsuario: usuarioB } = await crearSedeConUsuario();
