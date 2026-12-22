@@ -5,7 +5,16 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist",
+    "test": "tsc -p . && node --test dist/servidor.test.js",
     "lint": "eslint src"
+  },
+  "dependencies": {
+    "@myrest/carta": "*",
+    "@myrest/db": "*",
+    "@myrest/identidad": "*",
+    "@myrest/outbox": "*",
+    "@myrest/pedidos": "*",
+    "fastify": "^5.2.1",
+    "pg": "^8.13.1"
   }
 }
