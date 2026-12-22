@@ -65,3 +65,43 @@ export const productoActualizado = defineEvent({
     },
   },
 });
+
+export const contenidoProductoAgotado = z.object({
+  id_producto: z.string().uuid(),
+  marcado_por: z.string().uuid(),
+  hasta: z.string().datetime().optional(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Carta). */
+export const productoAgotado = defineEvent({
+  tipo: 'producto.agotado',
+  version: 1,
+  contenido: contenidoProductoAgotado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_producto: '66666666-6666-4666-8666-666666666666',
+      marcado_por: '88888888-8888-4888-8888-888888888888',
+      hasta: '2026-01-01T15:00:00Z',
+    },
+  },
+});
+
+export const contenidoProductoRepuesto = z.object({
+  id_producto: z.string().uuid(),
+  marcado_por: z.string().uuid(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Carta). */
+export const productoRepuesto = defineEvent({
+  tipo: 'producto.repuesto',
+  version: 1,
+  contenido: contenidoProductoRepuesto,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_producto: '66666666-6666-4666-8666-666666666666',
+      marcado_por: '88888888-8888-4888-8888-888888888888',
+    },
+  },
+});

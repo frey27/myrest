@@ -6,6 +6,8 @@ import { productoCreado, productoActualizado } from './eventos.js';
 
 export class ProductoInvalidoError extends Error {}
 
+export type EstadoProducto = 'activo' | 'oculto' | 'agotado';
+
 export type TipoDescuento = 'porcentaje' | 'monto';
 
 export interface Descuento {
@@ -52,12 +54,13 @@ export interface ProductoDetalle {
   descripcionCorta?: string;
   precio: number;
   idCategoria: string;
-  estado: 'activo' | 'oculto';
+  estado: EstadoProducto;
   estacion?: string;
   afectaIgv: boolean;
   enOferta: boolean;
   descuento?: Descuento;
   esCombo: boolean;
+  horaReposicion?: string;
   variantes: { id: string; nombre: string; ajustePrecio: number }[];
   extras: { id: string; nombre: string; precio: number }[];
   acompanamientoIds: string[];
@@ -216,7 +219,7 @@ export async function actualizarProducto(
         precio: number;
         id_categoria: string;
         afecta_igv: boolean;
-        estado: 'activo' | 'oculto';
+        estado: EstadoProducto;
       }>('SELECT nombre, precio, id_categoria, afecta_igv, estado FROM productos WHERE id = $1 FOR UPDATE', [datos.id]);
       const actual = rows[0];
       if (!actual) return; // no existe en esta sede: nada que actualizar ni publicar
@@ -289,13 +292,14 @@ export async function obtenerProducto(pool: Pool, datos: { sedeId: string; id: s
       descripcion_corta: string | null;
       precio: number;
       id_categoria: string;
-      estado: 'activo' | 'oculto';
+      estado: EstadoProducto;
       estacion: string | null;
       afecta_igv: boolean;
       en_oferta: boolean;
       descuento_tipo: TipoDescuento | null;
       descuento_valor: number | null;
       es_combo: boolean;
+      hora_reposicion: Date | null;
     }>('SELECT * FROM productos WHERE id = $1', [datos.id]);
     const producto = rows[0];
     if (!producto) return undefined;
@@ -332,6 +336,7 @@ export async function obtenerProducto(pool: Pool, datos: { sedeId: string; id: s
       enOferta: producto.en_oferta,
       descuento: producto.descuento_tipo ? { tipo: producto.descuento_tipo, valor: producto.descuento_valor! } : undefined,
       esCombo: producto.es_combo,
+      horaReposicion: producto.hora_reposicion ? producto.hora_reposicion.toISOString() : undefined,
       variantes: variantes.map((v) => ({ id: v.id, nombre: v.nombre, ajustePrecio: v.ajuste_precio })),
       extras: extras.map((e) => ({ id: e.id, nombre: e.nombre, precio: e.precio })),
       acompanamientoIds: acompanamientos.map((a) => a.acompanamiento_id),

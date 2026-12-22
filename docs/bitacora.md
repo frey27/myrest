@@ -128,6 +128,13 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - Pendiente, mismo patrón sin resolver de los tickets 14/16/17/18: no hay verificación de permiso de quien llama a `crearProducto`/`actualizarProducto`/`crearCategoria`.
 - Siguiente paso sugerido: ticket 20 (marcar agotado y reponer).
 
+### Ticket 20 — Marcar agotado y reponer (2026-12-22)
+- Qué se construyó: `marcarAgotado`/`reponerProducto` en Carta. `estado` de producto suma `'agotado'` (antes solo activo/oculto) y una `hora_reposicion` opcional; publica `producto.agotado`/`producto.repuesto` con exactamente los campos del catálogo (`id_producto`, `marcado_por`, `hasta?`).
+- Errores/bugs encontrados: ninguno. Se descubrió que `pg` devuelve una columna `timestamptz` como objeto `Date`, no como string — `obtenerProducto` la convierte con `.toISOString()` antes de devolverla.
+- Decisión de alcance, no bug: solo se construyó la reposición manual. La reposición automática al llegar la hora programada (mencionada en la épica original) necesitaría un proceso en segundo plano; ningún criterio medible del ticket la pide, así que no se inventó.
+- El criterio de "un producto agotado no se puede agregar a un pedido" se probó con un doble mínimo de 3 líneas dentro del propio archivo de prueba (Pedidos, ticket 23, no existe todavía); la prueba con el módulo real es del ticket 28.
+- Siguiente paso sugerido: ticket 21 (pantalla de administración de la carta) o 22 (carga CSV), ambos solo dependen del 19; o Pedidos (ticket 23) directamente.
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
@@ -141,4 +148,4 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - Lo mismo aplica a `establecerParametro`/`establecerModuloActivo` (ticket 18): nadie verifica que quien los llama tenga permiso de administrador. Mismo bootstrap pendiente que los tickets 14, 16 y 17.
 - La tabla `parametros` solo tiene definidos (valor por defecto + validación de rango) los 2 parámetros que Identidad ya usa; los ~23 restantes de la sección 13 de `docs/referencia/03-...` quedan sin ningún valor hasta que el módulo dueño de cada uno se construya — el dueño debe llenarlos entonces (varios están marcados "needs-info" en el documento del MVP, sin valor por defecto posible).
 - `maxIntentos` y el largo del PIN (ticket 17) son valores por defecto en código (5 y 4), no todavía parámetros editables por sede — eso es justamente lo que el ticket 18 debe resolver.
-- No hay todavía verificación de permiso de quien llama a `crearProducto`/`actualizarProducto`/`crearCategoria`/`desactivarCategoria` (ticket 19) — mismo patrón sin resolver que los tickets 14, 16, 17 y 18.
+- No hay todavía verificación de permiso de quien llama a `crearProducto`/`actualizarProducto`/`crearCategoria`/`desactivarCategoria` (ticket 19) ni a `marcarAgotado`/`reponerProducto` (ticket 20) — mismo patrón sin resolver que los tickets 14, 16, 17 y 18.

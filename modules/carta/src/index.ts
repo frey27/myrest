@@ -1,4 +1,13 @@
-export { productoCreado, contenidoProductoCreado, productoActualizado, contenidoProductoActualizado } from './eventos.js';
+export {
+  productoCreado,
+  contenidoProductoCreado,
+  productoActualizado,
+  contenidoProductoActualizado,
+  productoAgotado,
+  contenidoProductoAgotado,
+  productoRepuesto,
+  contenidoProductoRepuesto,
+} from './eventos.js';
 export {
   crearCategoria,
   editarCategoria,
@@ -16,4 +25,6 @@ export {
   type ProductoDetalle,
   type Descuento,
   type TipoDescuento,
+  type EstadoProducto,
 } from './productos.js';
+export { marcarAgotado, reponerProducto, type DatosMarcarAgotado } from './agotado.js';

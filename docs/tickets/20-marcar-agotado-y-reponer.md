@@ -9,13 +9,13 @@ El encargado marca un producto como agotado, con hora de reposición opcional, y
 - 19
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Un producto agotado no se puede agregar a un pedido (se confirma con un doble de Pedidos; la prueba con el flujo real de venta forzada va en el ticket 28)
-- [ ] La hora de reposición es opcional; sin ella el producto queda agotado hasta reponerlo a mano
-- [ ] Reponer un producto antes de su hora programada lo reactiva de inmediato
-- [ ] Se publican `producto.agotado` y `producto.repuesto` con el responsable y la hora
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Un producto agotado no se puede agregar a un pedido (se confirma con un doble de Pedidos; la prueba con el flujo real de venta forzada va en el ticket 28)
+- [x] La hora de reposición es opcional; sin ella el producto queda agotado hasta reponerlo a mano
+- [x] Reponer un producto antes de su hora programada lo reactiva de inmediato
+- [x] Se publican `producto.agotado` y `producto.repuesto` con el responsable y la hora
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita
