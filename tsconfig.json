@@ -3,7 +3,6 @@
   "references": [
     { "path": "apps/api" },
     { "path": "apps/realtime" },
-    { "path": "apps/web" },
     { "path": "apps/worker" },
     { "path": "modules/analitica" },
     { "path": "modules/carta" },

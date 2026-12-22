@@ -1,0 +1,29 @@
+:root {
+  --color-fondo: #0c0c0d;
+  --color-superficie: #141415;
+  --color-acento: #facc15;
+  --color-texto: #f5f5f5;
+  --color-texto-tenue: #9a9a9a;
+  --fuente-titulos: 'Bebas Neue', sans-serif;
+  --fuente-texto: 'Inter', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  font-family: var(--fuente-texto);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--fuente-titulos);
+  letter-spacing: 0.02em;
+}

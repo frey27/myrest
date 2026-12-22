@@ -55,7 +55,7 @@ const boundaryZones = [...moduleZones, ...appZones, ...coreZones];
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**'],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/.next/**'],
   },
   ...tseslint.configs.recommended,
   importPlugin.flatConfigs.recommended,

@@ -2,10 +2,19 @@
   "name": "@myrest/web",
   "private": true,
   "version": "0.0.0",
-  "type": "module",
   "scripts": {
-    "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist",
+    "build": "next build",
+    "dev": "next dev",
+    "test": "node --test test/manifest.test.mjs",
     "lint": "eslint src"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3"
   }
 }

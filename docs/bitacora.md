@@ -181,6 +181,12 @@ Registro cronológico de qué se construyó y qué errores reales se encontraron
 - Revisión de seguridad sobre el commit, 5 hallazgos, 4 corregidos: las tres rutas que escriben armaban el objeto con `...request.body` **después** de `sedeId`/`idUsuario`/`pedidoId`, así que un cliente podía mandar esos campos en el cuerpo y pisar los valores ya verificados de la sesión — escritura cruzada entre sedes y suplantación de usuario (mass assignment). Corregido extrayendo explícitamente solo los campos que cada ruta acepta del cuerpo. Falta de verificación de permiso de rol — a diferencia del resto del proyecto, aquí sí existe la infraestructura real (`verificarPermiso`, ticket 14), así que se corrigió (no se documentó como pendiente): cada ruta protegida la llama antes de actuar. El quinto hallazgo (sesión sin firmar) es la decisión ya confirmada explícitamente por el dueño, no un hallazgo nuevo.
 - Siguiente paso sugerido: armazón de `apps/web` (Next.js, PWA), luego los tickets 21/29.
 
+### Ticket 31 — Armazón de apps/web (2026-12-22)
+- Qué se construyó: Next.js 16 (App Router), tema oscuro aprobado (colores, fuentes, logo real como ícono PWA 192/512), manifest instalable y service worker mínimo. Sin pantallas de negocio — una sola página placeholder.
+- Decisión técnica: Next.js no encaja en el grafo `tsc -b` del resto del monorepo (su propio compilador, su propio tsconfig sin `composite`). Se sacó de las `references` de `tsconfig.json` raíz; `build` raíz ahora es `tsc -b && npm run build --workspace=@myrest/web`. `npm run lint` raíz necesitó excluir `.next/**`.
+- Bug real encontrado antes de poder dejar `npm audit` en verde: `next@^15.1.6` traía una vulnerabilidad `high` real en `postcss` (XSS, lectura arbitraria de archivos), transitiva. Corregido usando `next@^16.5.3`.
+- Siguiente paso sugerido: tickets 21 (pantalla de administración de la carta) y 29 (pantalla de toma de pedidos).
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
