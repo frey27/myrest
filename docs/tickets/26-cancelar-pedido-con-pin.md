@@ -9,13 +9,13 @@ Cancelar un pedido pide motivo siempre, y PIN del encargado si el pedido ya esta
 - 24
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Sin PIN no se puede cancelar un pedido que ya pasó a cocina
-- [ ] El motivo de cancelación es obligatorio y queda registrado
-- [ ] Un pedido cancelado no se puede cerrar ni cobrar
-- [ ] Antes de llegar a cocina, cancelar no exige PIN
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Sin PIN no se puede cancelar un pedido que ya pasó a cocina
+- [x] El motivo de cancelación es obligatorio y queda registrado
+- [x] Un pedido cancelado no se puede cerrar ni cobrar (ver traspaso: "cerrar"/"cobrar" no existen todavía como operaciones; se probó con las que sí existen)
+- [x] Antes de llegar a cocina, cancelar no exige PIN
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

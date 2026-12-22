@@ -2,7 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { withSede } from '@myrest/db';
 import { appendToOutbox } from '@myrest/outbox';
-import { pedidoCreado, pedidoConfirmado, contenidoPedidoConfirmado, pedidoModificado, contenidoPedidoModificado } from './eventos.js';
+import {
+  pedidoCreado,
+  pedidoConfirmado,
+  contenidoPedidoConfirmado,
+  pedidoModificado,
+  contenidoPedidoModificado,
+  pedidoCancelado,
+  contenidoPedidoCancelado,
+} from './eventos.js';
 import { obtenerProductoEspejo } from './espejoProductos.js';
 import { obtenerCuandoPasaACocina, type CuandoPasaACocina } from './parametros.js';
 
@@ -433,5 +441,55 @@ export async function modificarPedido(
     });
 
     return { totalNuevo };
+  });
+}
+
+/**
+ * Cancela un pedido entero. El motivo es siempre obligatorio. Si el pedido
+ * ya fue enviado a cocina (`estado = 'enviado'`, misma simplificación de
+ * "en preparación" del ticket 25), se exige además `autorizadoPorEncargado`
+ * — el id del encargado que ya verificó su PIN fuera de este módulo; antes
+ * de confirmar, cualquiera puede cancelar con su propio `idUsuario`, sin
+ * esa autorización.
+ */
+export async function cancelarPedido(
+  pool: Pool,
+  datos: { sedeId: string; pedidoId: string; motivo: string; idUsuario: string; autorizadoPorEncargado?: string },
+): Promise<void> {
+  if (!datos.motivo) throw new PedidoInvalidoError('el motivo de cancelación es obligatorio');
+
+  return withSede(pool, datos.sedeId, async (client) => {
+    const { rows } = await client.query<{ estado: string }>('SELECT estado FROM pedidos WHERE id = $1 FOR UPDATE', [datos.pedidoId]);
+    const pedido = rows[0];
+    if (!pedido) throw new PedidoInvalidoError('el pedido no existe en esta sede');
+    if (pedido.estado === 'cancelado') throw new PedidoInvalidoError('el pedido ya está cancelado');
+    if (pedido.estado === 'enviado' && !datos.autorizadoPorEncargado) {
+      throw new PedidoInvalidoError('se requiere autorización del encargado para cancelar un pedido ya enviado a cocina');
+    }
+
+    const autorizadoPor = datos.autorizadoPorEncargado ?? datos.idUsuario;
+
+    await client.query("UPDATE pedidos SET estado = 'cancelado', motivo_cancelacion = $1 WHERE id = $2", [
+      datos.motivo,
+      datos.pedidoId,
+    ]);
+
+    const contenido = contenidoPedidoCancelado.parse({
+      id_pedido: datos.pedidoId,
+      motivo: datos.motivo,
+      autorizado_por: autorizadoPor,
+    });
+
+    await appendToOutbox(client, {
+      id_evento: randomUUID(),
+      id_local: datos.sedeId,
+      tipo: pedidoCancelado.tipo,
+      version: pedidoCancelado.version,
+      ocurrido_en: new Date().toISOString(),
+      id_entidad: datos.pedidoId,
+      id_correlacion: randomUUID(),
+      actor: autorizadoPor,
+      contenido,
+    });
   });
 }

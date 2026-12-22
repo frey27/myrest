@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/confirmarPedido.test.js dist/espejoProductos.test.js dist/eventos.test.js dist/modificarPedido.test.js dist/pedidos.test.js",
+    "test": "tsc -p . && node --test dist/cancelarPedido.test.js dist/confirmarPedido.test.js dist/espejoProductos.test.js dist/eventos.test.js dist/modificarPedido.test.js dist/pedidos.test.js",
     "lint": "eslint src"
   },
   "dependencies": {

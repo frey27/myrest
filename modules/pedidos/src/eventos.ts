@@ -97,3 +97,24 @@ export const pedidoModificado = defineEvent({
     },
   },
 });
+
+export const contenidoPedidoCancelado = z.object({
+  id_pedido: z.string().uuid(),
+  motivo: z.string().min(1),
+  autorizado_por: z.string().uuid(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Pedidos). */
+export const pedidoCancelado = defineEvent({
+  tipo: 'pedido.cancelado',
+  version: 1,
+  contenido: contenidoPedidoCancelado,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_pedido: '99999999-9999-4999-8999-999999999999',
+      motivo: 'El cliente se retractó',
+      autorizado_por: '55555555-5555-4555-8555-555555555555',
+    },
+  },
+});
