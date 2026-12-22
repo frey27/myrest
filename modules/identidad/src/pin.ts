@@ -45,7 +45,24 @@ export interface DatosAutorizarTerminal {
  */
 export async function autorizarTerminal(pool: Pool, datos: DatosAutorizarTerminal): Promise<void> {
   await withSede(pool, datos.sedeId, (client) =>
-    client.query('INSERT INTO terminales_autorizados (sede_id, id_terminal) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+    client.query(
+      `INSERT INTO terminales_autorizados (sede_id, id_terminal) VALUES ($1, $2)
+       ON CONFLICT (sede_id, id_terminal) DO UPDATE SET revocado_en = NULL`,
+      [datos.sedeId, datos.idTerminal],
+    ),
+  );
+}
+
+/**
+ * Revoca una terminal (nunca se borra, regla 7 de la sección 3 — igual que
+ * desactivar un usuario): tras esto, `iniciarSesionConPin` vuelve a tratarla
+ * como no autorizada, aunque el PIN sea correcto (hallazgo de la revisión
+ * de seguridad automática: no había forma de dar de baja un dispositivo
+ * perdido o robado).
+ */
+export async function desautorizarTerminal(pool: Pool, datos: DatosAutorizarTerminal): Promise<void> {
+  await withSede(pool, datos.sedeId, (client) =>
+    client.query('UPDATE terminales_autorizados SET revocado_en = now() WHERE sede_id = $1 AND id_terminal = $2 AND revocado_en IS NULL', [
       datos.sedeId,
       datos.idTerminal,
     ]),
@@ -95,7 +112,7 @@ export async function iniciarSesionConPin(
     if (usuarioRows.length === 0) return 'incorrecto';
 
     const { rows: terminalRows } = await client.query(
-      'SELECT 1 FROM terminales_autorizados WHERE sede_id = $1 AND id_terminal = $2',
+      'SELECT 1 FROM terminales_autorizados WHERE sede_id = $1 AND id_terminal = $2 AND revocado_en IS NULL',
       [datos.sedeId, datos.idTerminal],
     );
     // Igual que arriba: una terminal no autorizada no tiene fila que

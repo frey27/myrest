@@ -22,6 +22,7 @@ export { crearUsuario, desactivarUsuario, type DatosNuevoUsuario } from './usuar
 export {
   asignarPin,
   autorizarTerminal,
+  desautorizarTerminal,
   iniciarSesionConPin,
   PinBloqueadoError,
   PinIncorrectoError,

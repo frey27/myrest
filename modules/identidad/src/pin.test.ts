@@ -6,7 +6,15 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import { createPool, withSede, runMigrations, ensurePostgres, type EphemeralPostgres } from '@myrest/db';
 import { crearUsuario, desactivarUsuario } from './usuarios.js';
-import { asignarPin, autorizarTerminal, iniciarSesionConPin, PinBloqueadoError, PinIncorrectoError, PinFormatoInvalidoError } from './pin.js';
+import {
+  asignarPin,
+  autorizarTerminal,
+  desautorizarTerminal,
+  iniciarSesionConPin,
+  PinBloqueadoError,
+  PinIncorrectoError,
+  PinFormatoInvalidoError,
+} from './pin.js';
 import { contenidoSesionIniciada, contenidoPinBloqueado } from './eventos.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
@@ -227,6 +235,21 @@ test('intentos concurrentes sobre la misma (usuario, terminal) no permiten "gana
   // cuentan: el contador queda exactamente en el máximo, no en 5.
   assert.equal(filaRows[0]!.bloqueado, true);
   assert.equal(filaRows[0]!.intentos_fallidos, 3);
+});
+
+test('desautorizar una terminal la deja de funcionar de inmediato, aunque el PIN sea correcto', async () => {
+  const sedeId = await crearSede();
+  const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'cajero-1', idProveedorIdentidad: 'proveedor-x' });
+  await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+  await iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '1234' });
+
+  await desautorizarTerminal(appPool, { sedeId, idTerminal: 'caja-1' });
+
+  await assert.rejects(
+    () => iniciarSesionConPin(appPool, { sedeId, idTerminal: 'caja-1', idUsuario, pin: '1234' }),
+    PinIncorrectoError,
+  );
 });
 
 test('el PIN se guarda con hash, nunca en texto plano', async () => {
