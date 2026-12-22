@@ -5,7 +5,14 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist",
+    "test": "tsc -p . && node --test dist/espejoProductos.test.js dist/eventos.test.js dist/pedidos.test.js",
     "lint": "eslint src"
+  },
+  "dependencies": {
+    "@myrest/db": "*",
+    "@myrest/events": "*",
+    "@myrest/idempotency": "*",
+    "@myrest/outbox": "*",
+    "pg": "^8.13.1"
   }
 }
