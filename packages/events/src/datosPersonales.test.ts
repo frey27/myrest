@@ -24,6 +24,19 @@ test('un dato personal dentro de un arreglo también hace fallar la prueba', () 
   assert.throws(() => assertSinDatosPersonales({ items: [{ ok: true }, { apellido: 'Torres' }] }));
 });
 
+test('un correo suelto dentro de un arreglo de strings también hace fallar la prueba', () => {
+  assert.throws(() => assertSinDatosPersonales({ contactos: ['ana@example.com'] }));
+});
+
+test('un dni suelto dentro de un arreglo de strings también hace fallar la prueba', () => {
+  assert.throws(() => assertSinDatosPersonales({ codigos: ['45678912'] }));
+});
+
+test('un pin hace fallar la prueba, con o sin acentos en la clave', () => {
+  assert.throws(() => assertSinDatosPersonales({ pin: '1234' }));
+  assert.throws(() => assertSinDatosPersonales({ 'dirección': 'Av. Siempre Viva 123' }));
+});
+
 test('un valor con forma de DNI falla aunque el campo no se llame dni', () => {
   assert.throws(() => assertSinDatosPersonales({ codigo_cliente: '45678912' }));
 });

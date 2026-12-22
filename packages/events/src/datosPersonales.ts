@@ -1,6 +1,7 @@
 const CAMPOS_PROHIBIDOS = new Set([
-  'dni', 'ruc', 'pasaporte', 'telefono', 'celular', 'correo', 'email',
-  'direccion', 'apellido', 'apellidos', 'nombre', 'nombrecompleto', 'nombrecliente',
+  'dni', 'ruc', 'pasaporte', 'telefono', 'telefonocliente', 'celular',
+  'correo', 'email', 'direccion', 'direccionentrega', 'apellido', 'apellidos',
+  'nombre', 'nombrecompleto', 'nombrecliente', 'pin', 'pinusuario', 'pinhash',
 ]);
 
 const PATRON_CORREO = /[^\s@]+@[^\s@]+\.[^\s@]+/;
@@ -9,16 +10,32 @@ const PATRON_CORREO = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const PATRON_DNI = /^\d{8}$/;
 
 function normalizar(clave: string): string {
-  return clave.toLowerCase().replace(/[_\s]/g, '');
+  return clave
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // quita acentos (é -> e)
+    .toLowerCase()
+    .replace(/[_\s-]/g, '');
+}
+
+function esValorSensible(valor: string): boolean {
+  return PATRON_CORREO.test(valor) || PATRON_DNI.test(valor);
 }
 
 /**
  * Lanza si `valor` (recorrido recursivamente) contiene un campo cuyo nombre
  * es un dato personal conocido (regla 6 de CLAUDE.md: solo seudónimo de
  * cliente, nunca datos personales), o un valor con forma de correo o DNI
- * sin importar el nombre del campo.
+ * sin importar el nombre del campo — incluso dentro de un arreglo de
+ * strings sueltos, sin un nombre de campo que lo acompañe.
  */
 export function assertSinDatosPersonales(valor: unknown, ruta = ''): void {
+  if (typeof valor === 'string') {
+    if (esValorSensible(valor)) {
+      throw new Error(`dato personal detectado en "${ruta || '(valor)'}" (valor con forma de correo o DNI)`);
+    }
+    return;
+  }
+
   if (valor === null || typeof valor !== 'object') return;
 
   if (Array.isArray(valor)) {
@@ -31,9 +48,6 @@ export function assertSinDatosPersonales(valor: unknown, ruta = ''): void {
 
     if (CAMPOS_PROHIBIDOS.has(normalizar(clave))) {
       throw new Error(`dato personal detectado en "${rutaCompleta}" (campo prohibido: ${clave})`);
-    }
-    if (typeof val === 'string' && (PATRON_CORREO.test(val) || PATRON_DNI.test(val))) {
-      throw new Error(`dato personal detectado en "${rutaCompleta}" (valor con forma de correo o DNI)`);
     }
 
     assertSinDatosPersonales(val, rutaCompleta);
