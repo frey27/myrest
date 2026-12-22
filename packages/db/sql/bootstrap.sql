@@ -11,7 +11,17 @@
 -- que serializa ejecuciones concurrentes de principio a fin — ninguna
 -- sentencia de aquí abajo puede chocar con otra ejecución de este mismo
 -- archivo si nunca corren a la vez.
+--
+-- El lock por sí solo no basta: sin un BEGIN/COMMIT explícito, todo este
+-- script es una sola transacción implícita que recién confirma sus cambios
+-- al terminar — después de que pg_advisory_unlock ya liberó el lock. Una
+-- segunda sesión podía entonces tomar el lock y correr su propio GRANT
+-- antes de que el primero confirmara el suyo, chocando igual ("tuple
+-- concurrently updated") pese al lock. Por eso el COMMIT va antes del
+-- unlock, no después.
 SELECT pg_advisory_lock(hashtext('myrest_bootstrap'));
+
+BEGIN;
 
 DO $$
 BEGIN
@@ -48,5 +58,7 @@ $$;
 -- Postgres 15+ ya no da CREATE en el esquema "public" a PUBLIC por defecto;
 -- el runner de migraciones guarda ahí su tabla de control (_migrations).
 GRANT CREATE ON SCHEMA public TO myrest_migrator;
+
+COMMIT;
 
 SELECT pg_advisory_unlock(hashtext('myrest_bootstrap'));
