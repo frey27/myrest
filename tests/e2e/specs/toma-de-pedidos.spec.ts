@@ -48,6 +48,11 @@ test('sin conexión al enviar, reintenta solo al recuperarla, sin duplicar el pe
   await page.getByRole('button', { name: 'Enviar a cocina' }).click();
   await expect(page.getByText(/Sin conexión/)).toBeVisible();
 
+  // Cambiar el canal ya no tendría ningún efecto en el pedido que ya se
+  // intentó crear — se bloquea para que no parezca que sí lo tiene
+  // (hallazgo de seguridad: estado obsoleto al reintentar).
+  await expect(page.getByRole('button', { name: 'llevar' })).toBeDisabled();
+
   await context.setOffline(false);
   await expect(page.getByText('Pedido enviado a cocina')).toBeVisible({ timeout: 10_000 });
 

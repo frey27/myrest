@@ -45,6 +45,7 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
   const claveIdempotenciaRef = useRef(crypto.randomUUID());
   const pedidoIdRef = useRef<string | null>(null);
   const itemsConfirmadosRef = useRef<Set<string>>(new Set());
+  const enviandoRef = useRef(false);
 
   useEffect(() => {
     if (!obtenerUsuarioElegido()) {
@@ -75,8 +76,18 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
   }
 
   const totalBorrador = items.reduce((suma, i) => suma + i.precio * i.cantidad, 0);
+  // Una vez que crearPedido ya se disparó, cambiar canal/mesa/dirección no
+  // tiene ningún efecto en el pedido ya creado — se bloquean los campos
+  // para que no parezca que sí lo tiene (hallazgo de seguridad: estado
+  // obsoleto al reintentar).
+  const borradorBloqueado = estadoEnvio !== 'armando';
 
   async function enviarACocina(): Promise<void> {
+    // Un clic manual y el reintento automático al reconectar pueden
+    // dispararse casi a la vez (hallazgo de seguridad: dos envíos
+    // concurrentes) — esta bandera deja que solo uno esté en curso.
+    if (enviandoRef.current) return;
+    enviandoRef.current = true;
     setEstadoEnvio('enviando');
     try {
       if (!pedidoIdRef.current) {
@@ -107,6 +118,8 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
         setMensajeError(error instanceof ApiError ? error.message : 'no se pudo enviar el pedido');
         setEstadoEnvio('error');
       }
+    } finally {
+      enviandoRef.current = false;
     }
   }
 
@@ -198,6 +211,7 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
           {(['salon', 'llevar', 'delivery'] as Canal[]).map((opcion) => (
             <button
               key={opcion}
+              disabled={borradorBloqueado}
               onClick={() => setCanal(opcion)}
               style={{
                 flex: 1,
@@ -207,7 +221,8 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
                 border: canal === opcion ? '2px solid var(--color-acento)' : '1px solid var(--color-texto-tenue)',
                 background: canal === opcion ? 'var(--color-superficie)' : 'none',
                 color: 'var(--color-texto)',
-                cursor: 'pointer',
+                cursor: borradorBloqueado ? 'default' : 'pointer',
+                opacity: borradorBloqueado ? 0.6 : 1,
                 textTransform: 'capitalize',
               }}
             >
@@ -221,6 +236,7 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
             type="text"
             placeholder="Mesa"
             value={mesa}
+            disabled={borradorBloqueado}
             onChange={(e) => setMesa(e.target.value)}
             style={{ padding: '14px 18px', fontSize: 16, borderRadius: 12, border: '1px solid var(--color-texto-tenue)', background: 'var(--color-superficie)', color: 'var(--color-texto)' }}
           />
@@ -231,6 +247,7 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
               type="text"
               placeholder="Dirección"
               value={direccion}
+              disabled={borradorBloqueado}
               onChange={(e) => setDireccion(e.target.value)}
               style={{ padding: '14px 18px', fontSize: 16, borderRadius: 12, border: '1px solid var(--color-texto-tenue)', background: 'var(--color-superficie)', color: 'var(--color-texto)' }}
             />
@@ -238,6 +255,7 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
               type="text"
               placeholder="Zona"
               value={zona}
+              disabled={borradorBloqueado}
               onChange={(e) => setZona(e.target.value)}
               style={{ padding: '14px 18px', fontSize: 16, borderRadius: 12, border: '1px solid var(--color-texto-tenue)', background: 'var(--color-superficie)', color: 'var(--color-texto)' }}
             />
@@ -245,6 +263,7 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
               type="text"
               placeholder="Teléfono"
               value={telefono}
+              disabled={borradorBloqueado}
               onChange={(e) => setTelefono(e.target.value)}
               style={{ padding: '14px 18px', fontSize: 16, borderRadius: 12, border: '1px solid var(--color-texto-tenue)', background: 'var(--color-superficie)', color: 'var(--color-texto)' }}
             />
