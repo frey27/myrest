@@ -12,6 +12,8 @@
     "@playwright/test": "^1.49.1",
     "@myrest/db": "*",
     "@myrest/identidad": "*",
-    "@myrest/carta": "*"
+    "@myrest/carta": "*",
+    "@myrest/outbox": "*",
+    "@myrest/pedidos": "*"
   }
 }

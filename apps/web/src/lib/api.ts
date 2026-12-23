@@ -11,6 +11,9 @@ export class ApiError extends Error {
   }
 }
 
+/** La petición nunca llegó a tener respuesta (sin conexión, DNS, etc.) — distinto de un error de dominio real. */
+export class ErrorDeRed extends Error {}
+
 async function apiFetch(ruta: string, opciones: RequestInit = {}): Promise<Response> {
   const headers = new Headers(opciones.headers);
   headers.set('x-sede-id', obtenerSedeId());
@@ -18,7 +21,12 @@ async function apiFetch(ruta: string, opciones: RequestInit = {}): Promise<Respo
   if (idUsuario) headers.set('x-usuario-id', idUsuario);
   if (opciones.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
 
-  const respuesta = await fetch(`${BASE_URL}${ruta}`, { ...opciones, headers });
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(`${BASE_URL}${ruta}`, { ...opciones, headers });
+  } catch {
+    throw new ErrorDeRed(`sin conexión al intentar ${ruta}`);
+  }
   if (!respuesta.ok) {
     const cuerpo = await respuesta.json().catch(() => ({}));
     throw new ApiError(respuesta.status, cuerpo.error ?? `error ${respuesta.status} en ${ruta}`);
@@ -57,4 +65,33 @@ export async function marcarAgotado(id: string): Promise<void> {
 
 export async function reponerProducto(id: string): Promise<void> {
   await apiFetch(`/productos/${id}/reponer`, { method: 'POST', body: JSON.stringify({}) });
+}
+
+export type Canal = 'salon' | 'llevar' | 'delivery';
+
+export interface DatosNuevoPedido {
+  canal: Canal;
+  claveIdempotencia: string;
+  mesa?: string;
+  direccion?: string;
+  zona?: string;
+  telefono?: string;
+}
+
+export async function crearPedido(datos: DatosNuevoPedido): Promise<{ id: string; numero: number }> {
+  const respuesta = await apiFetch('/pedidos', { method: 'POST', body: JSON.stringify(datos) });
+  return respuesta.json();
+}
+
+export async function agregarItemAPedido(
+  pedidoId: string,
+  datos: { idProducto: string; cantidad: number; nota?: string },
+): Promise<{ id: string }> {
+  const respuesta = await apiFetch(`/pedidos/${pedidoId}/items`, { method: 'POST', body: JSON.stringify(datos) });
+  return respuesta.json();
+}
+
+export async function confirmarPedido(pedidoId: string): Promise<{ subtotal: number; descuento: number; total: number }> {
+  const respuesta = await apiFetch(`/pedidos/${pedidoId}/confirmar`, { method: 'POST', body: JSON.stringify({ motivo: 'ordenar' }) });
+  return respuesta.json();
 }

@@ -13,6 +13,8 @@ import { Pool } from 'pg';
 import { createPool, withSede, runMigrations, ensurePostgres } from '@myrest/db';
 import { crearRol, crearUsuario } from '@myrest/identidad';
 import { crearCategoria, crearProducto } from '@myrest/carta';
+import { consultarPorSede } from '@myrest/outbox';
+import { aplicarProductoCreado } from '@myrest/pedidos';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..', '..');
@@ -35,6 +37,7 @@ for (const pkg of ['identidad', 'carta', 'pedidos']) {
 await migratorPool.end();
 
 const appPool = createPool({ ...conexion, user: 'myrest_app', password: 'myrest_app_local' });
+const workerPool = createPool({ ...conexion, user: 'myrest_worker', password: 'myrest_worker_local' });
 
 const sedeId = randomUUID();
 await withSede(appPool, sedeId, (client) =>
@@ -45,7 +48,19 @@ const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'Mozo e2e
 const { id: idCategoria } = await crearCategoria(appPool, { sedeId, nombre: 'Pollo a la brasa' });
 const { id: idProducto } = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
 await crearProducto(appPool, { sedeId, nombre: 'Gaseosa 1.5L', precio: 1000, idCategoria });
+
+// Sin un consumidor real de Pub/Sub todavía (pendiente conocido, ver
+// bitácora), Pedidos nunca se entera de los productos que Carta publica —
+// sin este relevo manual del evento real, `agregarItem` rechazaría
+// cualquier producto como "no disponible" en las pruebas de la pantalla
+// de toma de pedidos (ticket 29).
+const eventos = await consultarPorSede(workerPool, sedeId);
+for (const evento of eventos.filter((e) => e.tipo === 'producto.creado')) {
+  await aplicarProductoCreado(workerPool, evento);
+}
+
 await appPool.end();
+await workerPool.end();
 
 const { ARCHIVO_SEMILLA } = await import('./seed-file.mjs');
 writeFileSync(

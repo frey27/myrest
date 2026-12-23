@@ -9,6 +9,8 @@ import { Pool } from 'pg';
 import { createPool, withSede, runMigrations } from '@myrest/db';
 import { crearRol, crearUsuario, listarUsuariosActivos } from '@myrest/identidad';
 import { crearCategoria, crearProducto, listarProductos } from '@myrest/carta';
+import { consultarPorSede } from '@myrest/outbox';
+import { aplicarProductoCreado } from '@myrest/pedidos';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dbPkg = path.join(here, '..', 'packages', 'db');
@@ -47,6 +49,7 @@ const applied = (
 await migratorPool.end();
 
 const appPool = createPool({ host: HOST, port: PORT, database: DATABASE, user: 'myrest_app', password: 'myrest_app_local' });
+const workerPool = createPool({ host: HOST, port: PORT, database: DATABASE, user: 'myrest_worker', password: 'myrest_worker_local' });
 
 const { rows: existente } = await withSede(appPool, SEDE_ID, (client) => client.query('SELECT 1 FROM sedes WHERE id = $1', [SEDE_ID]));
 
@@ -72,11 +75,22 @@ if (existente.length > 0) {
   for (const producto of productos) {
     await crearProducto(appPool, { sedeId: SEDE_ID, idCategoria, ...producto });
   }
+
+  // Sin un consumidor real de Pub/Sub todavía (pendiente conocido, ver
+  // bitácora), Pedidos nunca se entera de los productos que Carta publica.
+  // Mismo relevo manual que ya hacen las pruebas (`aplicarProductoCreado`),
+  // pero aquí a partir del evento real que `crearProducto` dejó en el
+  // outbox, no uno reconstruido a mano.
+  const eventos = await consultarPorSede(workerPool, SEDE_ID);
+  for (const evento of eventos.filter((e) => e.tipo === 'producto.creado')) {
+    await aplicarProductoCreado(workerPool, evento);
+  }
 }
 
 const usuarios = await listarUsuariosActivos(appPool, SEDE_ID);
 const totalProductos = (await listarProductos(appPool, { sedeId: SEDE_ID })).length;
 await appPool.end();
+await workerPool.end();
 
 console.log(`Migraciones aplicadas: ${applied.length ? applied.join(', ') : '(ninguna nueva)'}`);
 console.log(`Sede piloto: ${SEDE_ID} (Las Nieves) — ${totalProductos} productos`);

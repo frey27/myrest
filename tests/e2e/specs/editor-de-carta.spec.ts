@@ -33,8 +33,7 @@ test('editar un precio desde la pantalla lo refleja la API', async ({ page }) =>
 
   await expect(precioBoton).toHaveText('S/ 75.00');
 
-  const producto = await obtenerProductoPorApi('1 pollo');
-  expect(producto?.precio).toBe(7500);
+  await expect.poll(async () => (await obtenerProductoPorApi('1 pollo'))?.precio).toBe(7500);
 });
 
 test('buscar filtra la lista sin recargar la página', async ({ page }) => {
@@ -51,9 +50,13 @@ test('marcar agotado y reactivar cambia el estado sin salir de la lista', async 
 
   await tarjeta.getByRole('button', { name: 'Marcar agotado' }).click();
   await expect(tarjeta.getByText('Agotado')).toBeVisible();
-  expect((await obtenerProductoPorApi('Gaseosa 1.5L'))?.estado).toBe('agotado');
+  // La UI ya muestra "Agotado" (su propio GET ya lo reflejó), pero este GET
+  // aparte puede llegar unos milisegundos antes a un servidor ocupado —
+  // expect.poll tolera ese margen en vez de fallar por una carrera de
+  // la prueba, no de la aplicación.
+  await expect.poll(async () => (await obtenerProductoPorApi('Gaseosa 1.5L'))?.estado).toBe('agotado');
 
   await tarjeta.getByRole('button', { name: 'Reactivar' }).click();
   await expect(tarjeta.getByText('Activo')).toBeVisible();
-  expect((await obtenerProductoPorApi('Gaseosa 1.5L'))?.estado).toBe('activo');
+  await expect.poll(async () => (await obtenerProductoPorApi('Gaseosa 1.5L'))?.estado).toBe('activo');
 });

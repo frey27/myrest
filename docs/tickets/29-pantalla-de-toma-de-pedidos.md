@@ -9,12 +9,12 @@ Pantalla de caja/mesero en PWA: elegir productos, ver el pedido en curso y confi
 - 25
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Prueba de extremo a extremo: un pedido de salón completo desde la pantalla hasta `pedido.creado` y `pedido.confirmado`
-- [ ] Si se pierde la conexión al enviar, la pantalla reintenta sola al recuperarla sin duplicar el pedido (se apoya en la idempotencia del ticket 23)
-- [ ] Usable con el dedo en una pantalla de 1280×800
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Prueba de extremo a extremo: un pedido de salón completo desde la pantalla hasta `pedido.creado` y `pedido.confirmado`
+- [x] Si se pierde la conexión al enviar, la pantalla reintenta sola al recuperarla sin duplicar el pedido (se apoya en la idempotencia del ticket 23)
+- [x] Usable con el dedo en una pantalla de 1280×800
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

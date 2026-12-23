@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { RegistrarServiceWorker } from './registrar-service-worker';
+import { Navegacion } from './navegacion';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -24,6 +25,7 @@ export default function RaizLayout({ children }: { children: React.ReactNode }) 
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" />
       </head>
       <body>
+        <Navegacion />
         {children}
         <RegistrarServiceWorker />
       </body>
