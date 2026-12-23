@@ -14,6 +14,10 @@ El cocinero ya está identificado por la sesión (`x-usuario-id`, elegido en "qu
 ## Bug real encontrado al escribir la prueba e2e
 `PinIncorrectoError`/`PinBloqueadoError`/`PinFormatoInvalidoError` se lanzan sin mensaje propio (`modules/identidad`, a propósito: no filtrar por el mensaje cuál de las dos cosas falló). El cliente recibía `{error: ""}` — la pantalla no mostraba ningún error ante un PIN incorrecto, solo nada. Corregido en `apps/api`: `mensajeDeError` les da un mensaje legible para el cliente, igual que ya hace con `ZodError`.
 
+## Hallazgo de seguridad sobre el commit, corregido
+`POST /cocina/items/:id/tomar` y `.../listo` no exigían ningún permiso — a diferencia del resto de rutas que escriben (`editar_carta`, `tomar_pedido`), que sí lo hacen. Las rutas `GET` de Cocina (ticket 37) correctamente no exigen permiso (cualquiera en la sede necesita ver la pantalla para trabajar, mismo criterio ya documentado para `GET /productos`) — pero estas dos SÍ cambian estado, y se habían quedado sin el mismo candado. Corregido: nuevo permiso `preparar_cocina`, agregado al rol "cajero" sembrado (dev-seed/e2e/pruebas) y exigido con `exigirPermiso` en ambas rutas, antes de verificar el PIN.
+
+No se agregó la restricción sugerida de "solo quien tomó el ítem puede marcarlo listo" (`AND tomado_por = $2`) — ningún criterio de este ticket la pide, y en una cocina real el equipo se turna tareas; sería una regla de negocio inventada, no un hallazgo de seguridad.
+
 ## Pendiente
 - Pantalla para que el dueño autorice terminales (`autorizarTerminal`) y asigne PINs (`asignarPin`) — hoy solo vía script/seed, mismo patrón que la tabla de ruteo.
-- Permiso específico para las rutas de Cocina (hoy cualquiera de la sede puede tomar/marcar listo, igual que las rutas `GET` del ticket 37) — no bloquea el MVP de una sola sede de confianza.

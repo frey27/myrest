@@ -67,7 +67,7 @@ async function crearSede(): Promise<string> {
 async function crearUsuarioActivo(sedeId: string): Promise<string> {
   // nombre único: el rol es (sede_id, nombre) único, y algunas pruebas
   // crean más de un usuario activo en la misma sede.
-  const { id: idRol } = await crearRol(appPool, { sedeId, nombre: `cajero-${randomUUID()}`, permisos: ['editar_carta', 'tomar_pedido'] });
+  const { id: idRol } = await crearRol(appPool, { sedeId, nombre: `cajero-${randomUUID()}`, permisos: ['editar_carta', 'tomar_pedido', 'preparar_cocina'] });
   const { id } = await crearUsuario(appPool, { sedeId, alias: 'Cajero', idProveedorIdentidad: randomUUID(), idRol });
   return id;
 }
@@ -513,6 +513,23 @@ test('tomar y marcar listo un ítem de cocina por HTTP, con PIN', async () => {
 
   const itemsFinal = await app.inject({ method: 'GET', url: `/cocina/estaciones/${horno}/items`, headers });
   assert.equal(itemsFinal.json()[0].estado, 'listo');
+});
+
+test('tomar o marcar listo un ítem de cocina sin el permiso "preparar_cocina" se rechaza (403)', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioSinPermisos(sedeId);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const tomar = await app.inject({ method: 'POST', url: '/cocina/items/00000000-0000-0000-0000-000000000000/tomar', headers });
+  assert.equal(tomar.statusCode, 403);
+
+  const listo = await app.inject({
+    method: 'POST',
+    url: '/cocina/items/00000000-0000-0000-0000-000000000000/listo',
+    headers: { ...headers, 'x-terminal-id': randomUUID() },
+    payload: { pin: '1234' },
+  });
+  assert.equal(listo.statusCode, 403);
 });
 
 test('listar usuarios por HTTP solo necesita x-sede-id (pantalla "quién soy")', async () => {

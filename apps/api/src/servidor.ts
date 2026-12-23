@@ -155,6 +155,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
 
   app.post<{ Params: { id: string } }>('/cocina/items/:id/tomar', async (request, reply) => {
     try {
+      await exigirPermiso(request, 'preparar_cocina');
       await tomarItem(pool, { sedeId: request.sedeId, idItem: request.params.id, idUsuario: request.idUsuario });
       return reply.code(204).send();
     } catch (error) {
@@ -175,6 +176,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
     }
 
     try {
+      await exigirPermiso(request, 'preparar_cocina');
       // El cocinero ya está identificado por la sesión (x-usuario-id); el
       // PIN solo re-confirma que es quien dice ser antes de un cambio de
       // estado (mismo mecanismo de "cambio rápido de usuario", ticket 17 —

@@ -62,7 +62,7 @@ if (existente.length > 0) {
     client.query('INSERT INTO sedes (id, nombre, zona_horaria) VALUES ($1, $2, $3)', [SEDE_ID, 'Las Nieves (piloto)', 'America/Lima']),
   );
 
-  const { id: idRol } = await crearRol(appPool, { sedeId: SEDE_ID, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido'] });
+  const { id: idRol } = await crearRol(appPool, { sedeId: SEDE_ID, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido', 'preparar_cocina'] });
   let idUsuarioSemilla;
   for (const alias of ['Mozo 1', 'Cajera']) {
     const { id } = await crearUsuario(appPool, { sedeId: SEDE_ID, alias, idProveedorIdentidad: `dev-seed-${alias}`, idRol });

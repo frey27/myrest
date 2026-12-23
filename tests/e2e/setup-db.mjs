@@ -44,7 +44,7 @@ const sedeId = randomUUID();
 await withSede(appPool, sedeId, (client) =>
   client.query('INSERT INTO sedes (id, nombre, zona_horaria) VALUES ($1, $2, $3)', [sedeId, 'Sede e2e', 'America/Lima']),
 );
-const { id: idRol } = await crearRol(appPool, { sedeId, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido'] });
+const { id: idRol } = await crearRol(appPool, { sedeId, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido', 'preparar_cocina'] });
 const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'Mozo e2e', idProveedorIdentidad: 'e2e', idRol });
 const { id: idCategoria } = await crearCategoria(appPool, { sedeId, nombre: 'Pollo a la brasa' });
 const { id: idProducto } = await crearProducto(appPool, { sedeId, idUsuario, nombre: '1 pollo', precio: 7100, idCategoria });
