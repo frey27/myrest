@@ -8,7 +8,7 @@ import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } fro
 import { crearEstacion } from './estaciones.js';
 import { definirRuta } from './ruteo.js';
 import { aplicarProductoCreadoOActualizado } from './espejoProductos.js';
-import { aplicarPedidoConfirmado, listarItemsDeEstacion } from './items.js';
+import { aplicarPedidoConfirmado, listarItemsDeEstacion, ItemCocinaSinRutaError } from './items.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
 const dbPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'db');
@@ -140,4 +140,40 @@ test('recibir el mismo pedido.confirmado dos veces no duplica ítems', async () 
 
   const items = await listarItemsDeEstacion(appPool, { sedeId, idEstacion: horno });
   assert.equal(items.length, 1);
+});
+
+test('una línea de un producto que Cocina todavía no conoce lanza, nunca desaparece en silencio', async () => {
+  const sedeId = randomUUID();
+  const idProductoDesconocido = randomUUID();
+
+  await assert.rejects(
+    () =>
+      aplicarPedidoConfirmado(workerPool, {
+        id_evento: randomUUID(),
+        id_local: sedeId,
+        contenido: { id_pedido: randomUUID(), canal: 'salon', items: [{ id_producto: idProductoDesconocido, cantidad: 1 }] },
+      }),
+    ItemCocinaSinRutaError,
+  );
+});
+
+test('una línea sin ninguna estación resuelta (ni regla ni por defecto) lanza, nunca desaparece en silencio', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = randomUUID();
+  const idProducto = randomUUID();
+  await aplicarProductoCreadoOActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idProducto, nombre: 'Producto sin ruta', id_categoria: idCategoria },
+  });
+
+  await assert.rejects(
+    () =>
+      aplicarPedidoConfirmado(workerPool, {
+        id_evento: randomUUID(),
+        id_local: sedeId,
+        contenido: { id_pedido: randomUUID(), canal: 'salon', items: [{ id_producto: idProducto, cantidad: 1 }] },
+      }),
+    ItemCocinaSinRutaError,
+  );
 });
