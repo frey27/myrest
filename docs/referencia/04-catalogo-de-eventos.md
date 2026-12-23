@@ -100,7 +100,7 @@ Publica cuatro eventos. Un «ítem de cocina» es una línea del pedido asignada
 
 | Evento (v1) | Se publica cuando | Datos propios | Lo reciben y qué hacen |
 |---|---|---|---|
-| `ruta_cocina.actualizada` | Se cambia qué producto va a qué estación. | `id_producto`, `id_estacion`, `activa` | Impresión: ajusta a qué impresora va cada comanda. |
+| `ruta_cocina.actualizada` | Se crea, cambia o desactiva una regla de ruteo (ticket 35: por producto, categoría, si la línea es un acompañamiento, y canal — la más específica gana). | `id_estacion`, `activa`, `id_producto?`, `id_categoria?`, `tipo_linea?`, `canal?` | Impresión: ajusta a qué impresora va cada comanda. |
 | `item_cocina.en_preparacion` | Un cocinero toma el ítem en su pantalla. | `id_item`, `id_pedido`, `id_estacion`, `tomado_por` | Tiempo real: cambia el color en todas las pantallas. Resumen diario: mide el tiempo de espera. |
 | `item_cocina.listo` | El cocinero lo marca listo. | `id_item`, `id_pedido`, `id_estacion`, `listo_por`, `minutos_preparacion` | Pedidos: cuando todos los ítems están listos, publica `pedido.listo`. Resumen diario: tiempos por estación. |
 | `item_cocina.devuelto` | Despacho regresa un ítem a su estación (está mal o frío). | `id_item`, `motivo`, `devuelto_por` | Tiempo real: lo marca en rojo en la estación. Pedidos: retira el «pedido listo» si ya se había dado. |

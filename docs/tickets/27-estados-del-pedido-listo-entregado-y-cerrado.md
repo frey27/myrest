@@ -7,7 +7,7 @@ Pedidos pasa a Listo al recibir todos los `item_cocina.listo` de sus líneas, a 
 
 ## Bloqueado por
 - 24
-- Cocina (E6-04), aún no construida — ver `docs/referencia/07-tickets-originales.md`
+- 38 (Cocina, E6-04 — publica `item_cocina.listo`/`item_cocina.devuelto`)
 
 ## Estado
 blocked

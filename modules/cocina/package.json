@@ -3,9 +3,16 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "main": "./dist/index.js",
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist",
+    "test": "tsc -p . && node --test dist/estaciones.test.js dist/eventos.test.js dist/ruteo.test.js",
     "lint": "eslint src"
+  },
+  "dependencies": {
+    "@myrest/db": "*",
+    "@myrest/events": "*",
+    "@myrest/outbox": "*",
+    "pg": "^8.13.1"
   }
 }
