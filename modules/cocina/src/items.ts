@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { withSede } from '@myrest/db';
+import { appendToOutbox } from '@myrest/outbox';
 import { consumeOnce } from '@myrest/idempotency';
 import { obtenerProductoEspejoCocina } from './espejoProductos.js';
 import { resolverEstacion } from './ruteo.js';
+import { itemCocinaEnPreparacion, contenidoItemCocinaEnPreparacion, itemCocinaListo, contenidoItemCocinaListo } from './eventos.js';
+
+export class ItemCocinaInvalidoError extends Error {}
 
 const CONSUMIDOR = 'cocina.items';
 
@@ -176,5 +180,79 @@ export async function listarItemsDeEstacion(pool: Pool, datos: { sedeId: string;
       estado: r.estado,
       creadoEn: r.creado_en.toISOString(),
     }));
+  });
+}
+
+/** El cocinero toma el ítem: pasa a "en preparación", sin PIN (acción de baja fricción, ticket 38). */
+export async function tomarItem(pool: Pool, datos: { sedeId: string; idItem: string; idUsuario: string }): Promise<void> {
+  await withSede(pool, datos.sedeId, async (client) => {
+    const { rows } = await client.query<{ id_pedido: string; id_estacion: string }>(
+      "UPDATE items_cocina SET estado = 'en_preparacion', tomado_por = $1, tomado_en = now() WHERE id = $2 AND estado = 'nuevo' RETURNING id_pedido, id_estacion",
+      [datos.idUsuario, datos.idItem],
+    );
+    const item = rows[0];
+    if (!item) throw new ItemCocinaInvalidoError('el ítem no existe en esta sede o no está en estado "nuevo"');
+
+    await appendToOutbox(client, {
+      id_evento: randomUUID(),
+      id_local: datos.sedeId,
+      tipo: itemCocinaEnPreparacion.tipo,
+      version: itemCocinaEnPreparacion.version,
+      ocurrido_en: new Date().toISOString(),
+      id_entidad: datos.idItem,
+      id_correlacion: randomUUID(),
+      actor: datos.idUsuario,
+      contenido: contenidoItemCocinaEnPreparacion.parse({
+        id_item: datos.idItem,
+        id_pedido: item.id_pedido,
+        id_estacion: item.id_estacion,
+        tomado_por: datos.idUsuario,
+      }),
+    });
+  });
+}
+
+/**
+ * El cocinero marca el ítem listo. Quien llama (`apps/api`) debe verificar
+ * el PIN con `iniciarSesionConPin` ANTES de llamar esto — esta función ya
+ * asume que `idUsuario` quedó confirmado; no vuelve a pedir el PIN (eso
+ * viviría en `modules/identidad`, que `modules/cocina` no puede importar,
+ * CLAUDE.md regla 2).
+ */
+export async function marcarListo(pool: Pool, datos: { sedeId: string; idItem: string; idUsuario: string }): Promise<void> {
+  await withSede(pool, datos.sedeId, async (client) => {
+    const { rows } = await client.query<{ id_pedido: string; id_estacion: string; tomado_en: Date | null }>(
+      "SELECT id_pedido, id_estacion, tomado_en FROM items_cocina WHERE id = $1 AND estado = 'en_preparacion' FOR UPDATE",
+      [datos.idItem],
+    );
+    const item = rows[0];
+    if (!item) throw new ItemCocinaInvalidoError('el ítem no existe en esta sede o no está "en preparación"');
+
+    const listoEn = new Date();
+    const minutosPreparacion = item.tomado_en ? (listoEn.getTime() - item.tomado_en.getTime()) / 60000 : 0;
+
+    await client.query("UPDATE items_cocina SET estado = 'listo', listo_por = $1, listo_en = $2 WHERE id = $3", [
+      datos.idUsuario,
+      listoEn.toISOString(),
+      datos.idItem,
+    ]);
+
+    await appendToOutbox(client, {
+      id_evento: randomUUID(),
+      id_local: datos.sedeId,
+      tipo: itemCocinaListo.tipo,
+      version: itemCocinaListo.version,
+      ocurrido_en: listoEn.toISOString(),
+      id_entidad: datos.idItem,
+      id_correlacion: randomUUID(),
+      actor: datos.idUsuario,
+      contenido: contenidoItemCocinaListo.parse({
+        id_item: datos.idItem,
+        id_pedido: item.id_pedido,
+        id_estacion: item.id_estacion,
+        listo_por: datos.idUsuario,
+        minutos_preparacion: minutosPreparacion,
+      }),
+    });
   });
 }

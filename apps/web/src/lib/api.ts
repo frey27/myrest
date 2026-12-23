@@ -1,4 +1,4 @@
-import { obtenerSedeId, obtenerUsuarioElegido } from './sesion';
+import { obtenerSedeId, obtenerUsuarioElegido, obtenerTerminalId } from './sesion';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001';
 
@@ -19,6 +19,7 @@ async function apiFetch(ruta: string, opciones: RequestInit = {}): Promise<Respo
   headers.set('x-sede-id', obtenerSedeId());
   const idUsuario = obtenerUsuarioElegido();
   if (idUsuario) headers.set('x-usuario-id', idUsuario);
+  headers.set('x-terminal-id', obtenerTerminalId());
   if (opciones.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
 
   let respuesta: Response;
@@ -83,6 +84,14 @@ export async function listarEstaciones(): Promise<EstacionResumen[]> {
 export async function listarItemsDeEstacion(idEstacion: string): Promise<ItemCocinaResumen[]> {
   const respuesta = await apiFetch(`/cocina/estaciones/${idEstacion}/items`);
   return respuesta.json();
+}
+
+export async function tomarItem(idItem: string): Promise<void> {
+  await apiFetch(`/cocina/items/${idItem}/tomar`, { method: 'POST', body: '{}' });
+}
+
+export async function marcarListo(idItem: string, pin: string): Promise<void> {
+  await apiFetch(`/cocina/items/${idItem}/listo`, { method: 'POST', body: JSON.stringify({ pin }) });
 }
 
 export async function marcarAgotado(id: string): Promise<void> {

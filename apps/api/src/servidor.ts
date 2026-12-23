@@ -1,10 +1,19 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import type { Pool } from 'pg';
-import { perteneceASede, verificarPermiso, listarUsuariosActivos, SinPermisoError } from '@myrest/identidad';
+import {
+  perteneceASede,
+  verificarPermiso,
+  listarUsuariosActivos,
+  iniciarSesionConPin,
+  SinPermisoError,
+  PinIncorrectoError,
+  PinBloqueadoError,
+  PinFormatoInvalidoError,
+} from '@myrest/identidad';
 import { actualizarProducto, marcarAgotado, reponerProducto, listarProductos, ProductoInvalidoError } from '@myrest/carta';
 import { crearPedido, agregarItem, confirmarPedido, modificarPedido, cancelarPedido, PedidoInvalidoError, ProductoAgotadoError } from '@myrest/pedidos';
-import { listarEstaciones, listarItemsDeEstacion } from '@myrest/cocina';
+import { listarEstaciones, listarItemsDeEstacion, tomarItem, marcarListo, ItemCocinaInvalidoError } from '@myrest/cocina';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -39,7 +48,9 @@ function esErrorDeValidacionZod(error: unknown): boolean {
 function codigoDeError(error: unknown): number | undefined {
   if (error instanceof SinPermisoError) return 403;
   if (error instanceof ProductoAgotadoError) return 409;
-  if (error instanceof ProductoInvalidoError || error instanceof PedidoInvalidoError) return 400;
+  if (error instanceof ProductoInvalidoError || error instanceof PedidoInvalidoError || error instanceof ItemCocinaInvalidoError) return 400;
+  if (error instanceof PinIncorrectoError || error instanceof PinFormatoInvalidoError) return 400;
+  if (error instanceof PinBloqueadoError) return 403;
   if (esErrorDeValidacionZod(error)) return 400;
   return undefined;
 }
@@ -48,6 +59,13 @@ function codigoDeError(error: unknown): number | undefined {
 // (nombres y formatos internos) — no es algo que el cliente deba ver.
 function mensajeDeError(error: unknown): string {
   if (esErrorDeValidacionZod(error)) return 'datos inválidos';
+  // Estas tres no traen mensaje propio (modules/identidad las lanza vacías,
+  // para no filtrar cuál de las dos cosas falló en los contadores de
+  // intentos); sin esto, el cliente recibía "" y la pantalla no mostraba
+  // ningún error ante un PIN incorrecto.
+  if (error instanceof PinIncorrectoError) return 'PIN incorrecto';
+  if (error instanceof PinBloqueadoError) return 'demasiados intentos: bloqueado, avisa al encargado';
+  if (error instanceof PinFormatoInvalidoError) return 'el PIN no tiene el formato esperado';
   return (error as Error).message;
 }
 
@@ -61,7 +79,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
   void app.register(cors, {
     origin: process.env.CORS_ORIGIN ?? 'http://localhost:3100',
     methods: ['GET', 'POST', 'PATCH'],
-    allowedHeaders: ['content-type', 'x-sede-id', 'x-usuario-id'],
+    allowedHeaders: ['content-type', 'x-sede-id', 'x-usuario-id', 'x-terminal-id'],
   });
 
   app.get('/salud', async () => ({ estado: 'ok' }));
@@ -133,6 +151,42 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
   app.get<{ Params: { id: string } }>('/cocina/estaciones/:id/items', async (request, reply) => {
     const items = await listarItemsDeEstacion(pool, { sedeId: request.sedeId, idEstacion: request.params.id });
     return reply.code(200).send(items);
+  });
+
+  app.post<{ Params: { id: string } }>('/cocina/items/:id/tomar', async (request, reply) => {
+    try {
+      await tomarItem(pool, { sedeId: request.sedeId, idItem: request.params.id, idUsuario: request.idUsuario });
+      return reply.code(204).send();
+    } catch (error) {
+      const codigo = codigoDeError(error);
+      if (!codigo) throw error;
+      return reply.code(codigo).send({ error: mensajeDeError(error) });
+    }
+  });
+
+  app.post<{ Params: { id: string }; Body: { pin: string } }>('/cocina/items/:id/listo', async (request, reply) => {
+    const idTerminalCrudo = request.headers['x-terminal-id'];
+    if (typeof idTerminalCrudo !== 'string') {
+      return reply.code(401).send({ error: 'falta la cabecera x-terminal-id' });
+    }
+    const idTerminal = normalizarId(idTerminalCrudo);
+    if (!esUuidCanonico(idTerminal)) {
+      return reply.code(401).send({ error: 'x-terminal-id no tiene forma de UUID válida' });
+    }
+
+    try {
+      // El cocinero ya está identificado por la sesión (x-usuario-id); el
+      // PIN solo re-confirma que es quien dice ser antes de un cambio de
+      // estado (mismo mecanismo de "cambio rápido de usuario", ticket 17 —
+      // no es una autorización de encargado, es la propia identidad).
+      await iniciarSesionConPin(pool, { sedeId: request.sedeId, idTerminal, idUsuario: request.idUsuario, pin: request.body.pin });
+      await marcarListo(pool, { sedeId: request.sedeId, idItem: request.params.id, idUsuario: request.idUsuario });
+      return reply.code(204).send();
+    } catch (error) {
+      const codigo = codigoDeError(error);
+      if (!codigo) throw error;
+      return reply.code(codigo).send({ error: mensajeDeError(error) });
+    }
   });
 
   app.patch<{ Params: { id: string }; Body: { nombre?: string; precio?: number; idCategoria?: string; afectaIgv?: boolean } }>(

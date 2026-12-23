@@ -12,6 +12,8 @@ const semilla = JSON.parse(readFileSync(ARCHIVO_SEMILLA, 'utf8')) as {
   sedeId: string;
   idUsuario: string;
   idEstacion: string;
+  idTerminal: string;
+  pin: string;
 };
 
 const workerPool = createPool({
@@ -39,6 +41,34 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript((idUsuario) => window.localStorage.setItem('myrest.idUsuario', idUsuario), semilla.idUsuario);
 });
 
+test.describe('tomar y marcar listo', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript((idTerminal) => window.localStorage.setItem('myrest.idTerminal', idTerminal), semilla.idTerminal);
+  });
+
+  test('tomar un ítem y marcarlo listo con PIN, desde la pantalla de la estación', async ({ page }) => {
+    await page.goto('/pedidos/nuevo');
+    await page.getByRole('button', { name: /^1 pollo/ }).click();
+    await page.getByRole('button', { name: 'Enviar a cocina' }).click();
+    await expect(page.getByText('Pedido enviado a cocina')).toBeVisible();
+
+    await relevarPedidosConfirmados();
+
+    await page.goto(`/cocina/${semilla.idEstacion}`);
+    await page.getByRole('button', { name: 'Tomar' }).click();
+    await expect(page.getByText('en_preparacion')).toBeVisible();
+
+    await page.getByPlaceholder('PIN').fill('0000');
+    await page.getByRole('button', { name: 'Marcar listo' }).click();
+    await expect(page.getByText(/no se pudo marcar listo|incorrecto/i)).toBeVisible();
+    await expect(page.getByText('en_preparacion')).toBeVisible();
+
+    await page.getByPlaceholder('PIN').fill(semilla.pin);
+    await page.getByRole('button', { name: 'Marcar listo' }).click();
+    await expect(page.getByText('listo')).toBeVisible();
+  });
+});
+
 test('confirmar un pedido en caja lo muestra en la pantalla de la estación correcta', async ({ page }) => {
   await page.goto('/pedidos/nuevo');
   await page.getByRole('button', { name: /^1 pollo/ }).click();
@@ -48,6 +78,5 @@ test('confirmar un pedido en caja lo muestra en la pantalla de la estación corr
   await relevarPedidosConfirmados();
 
   await page.goto(`/cocina/${semilla.idEstacion}`);
-  await expect(page.getByText('1 pollo × 1')).toBeVisible();
-  await expect(page.getByText('nuevo')).toBeVisible();
+  await expect(page.locator('[data-testid="item-cocina"][data-estado="nuevo"]').getByText('1 pollo × 1')).toBeVisible();
 });

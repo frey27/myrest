@@ -11,12 +11,12 @@ El cocinero toma un ítem (pasa a "en preparación") y lo marca "listo" con su P
 - 37
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Tomar un ítem lo pasa a "en preparación" y registra quién y cuándo
-- [ ] Marcarlo "listo" exige PIN verificado contra `iniciarSesionConPin`; sin PIN correcto, el estado no cambia
-- [ ] El tiempo de preparación (de "en preparación" a "listo") queda guardado y correcto
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Tomar un ítem lo pasa a "en preparación" y registra quién y cuándo
+- [x] Marcarlo "listo" exige PIN verificado contra `iniciarSesionConPin`; sin PIN correcto, el estado no cambia
+- [x] El tiempo de preparación (de "en preparación" a "listo") queda guardado y correcto
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

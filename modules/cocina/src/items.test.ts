@@ -8,7 +8,7 @@ import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } fro
 import { crearEstacion } from './estaciones.js';
 import { definirRuta } from './ruteo.js';
 import { aplicarProductoCreadoOActualizado } from './espejoProductos.js';
-import { aplicarPedidoConfirmado, listarItemsDeEstacion, ItemCocinaSinRutaError } from './items.js';
+import { aplicarPedidoConfirmado, listarItemsDeEstacion, tomarItem, marcarListo, ItemCocinaSinRutaError, ItemCocinaInvalidoError } from './items.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
 const dbPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'db');
@@ -176,4 +176,74 @@ test('una línea sin ninguna estación resuelta (ni regla ni por defecto) lanza,
       }),
     ItemCocinaSinRutaError,
   );
+});
+
+async function crearPedidoConfirmadoDePrueba(sedeId: string): Promise<{ idEstacion: string; idItem: string }> {
+  const idUsuario = randomUUID();
+  const idCategoria = randomUUID();
+  const idPollo = randomUUID();
+  const { id: idEstacion } = await crearEstacion(appPool, { sedeId, nombre: 'Horno' });
+  await definirRuta(appPool, { sedeId, idUsuario, idEstacion, idProducto: idPollo });
+  await aplicarProductoCreadoOActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idPollo, nombre: '1 pollo', id_categoria: idCategoria },
+  });
+  await aplicarPedidoConfirmado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_pedido: randomUUID(), canal: 'salon', items: [{ id_producto: idPollo, cantidad: 1 }] },
+  });
+  const [item] = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
+  return { idEstacion, idItem: item!.id };
+}
+
+test('tomar un ítem lo pasa a "en preparación", registra quién y cuándo, y publica item_cocina.en_preparacion', async () => {
+  const sedeId = randomUUID();
+  const idCocinero = randomUUID();
+  const { idEstacion, idItem } = await crearPedidoConfirmadoDePrueba(sedeId);
+
+  await tomarItem(appPool, { sedeId, idItem, idUsuario: idCocinero });
+
+  const [item] = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
+  assert.equal(item?.estado, 'en_preparacion');
+
+  const { rows } = await workerPool.query<{ actor: string; contenido: { tomado_por: string } }>(
+    "SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'item_cocina.en_preparacion' AND id_entidad = $1",
+    [idItem],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.actor, idCocinero);
+  assert.equal(rows[0]?.contenido.tomado_por, idCocinero);
+});
+
+test('tomar un ítem que no está "nuevo" se rechaza', async () => {
+  const sedeId = randomUUID();
+  const { idItem } = await crearPedidoConfirmadoDePrueba(sedeId);
+  await tomarItem(appPool, { sedeId, idItem, idUsuario: randomUUID() });
+
+  await assert.rejects(() => tomarItem(appPool, { sedeId, idItem, idUsuario: randomUUID() }), ItemCocinaInvalidoError);
+});
+
+test('marcar listo exige que el ítem esté "en preparación"; calcula el tiempo de preparación y publica item_cocina.listo', async () => {
+  const sedeId = randomUUID();
+  const idCocinero = randomUUID();
+  const { idEstacion, idItem } = await crearPedidoConfirmadoDePrueba(sedeId);
+
+  await assert.rejects(() => marcarListo(appPool, { sedeId, idItem, idUsuario: idCocinero }), ItemCocinaInvalidoError);
+
+  await tomarItem(appPool, { sedeId, idItem, idUsuario: idCocinero });
+  await marcarListo(appPool, { sedeId, idItem, idUsuario: idCocinero });
+
+  const [item] = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
+  assert.equal(item?.estado, 'listo');
+
+  const { rows } = await workerPool.query<{ actor: string; contenido: { listo_por: string; minutos_preparacion: number } }>(
+    "SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'item_cocina.listo' AND id_entidad = $1",
+    [idItem],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.actor, idCocinero);
+  assert.equal(rows[0]?.contenido.listo_por, idCocinero);
+  assert.ok(rows[0]!.contenido.minutos_preparacion >= 0);
 });

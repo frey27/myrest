@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import { readFileSync } from 'node:fs';
 import { createPool, runMigrations, ensurePostgres, withSede, type EphemeralPostgres } from '@myrest/db';
-import { crearUsuario, crearRol } from '@myrest/identidad';
+import { crearUsuario, crearRol, asignarPin, autorizarTerminal } from '@myrest/identidad';
 import { crearCategoria as crearCategoriaCarta, crearProducto as crearProductoCarta } from '@myrest/carta';
 import { aplicarProductoCreado } from '@myrest/pedidos';
 import { crearEstacion, definirRuta, aplicarProductoCreadoOActualizado, aplicarPedidoConfirmado } from '@myrest/cocina';
@@ -461,6 +461,58 @@ test('listar estaciones e ítems de cocina por HTTP', async () => {
   assert.equal(items.json().length, 1);
   assert.equal(items.json()[0].nombre, '1 pollo');
   assert.equal(items.json()[0].estado, 'nuevo');
+});
+
+test('tomar y marcar listo un ítem de cocina por HTTP, con PIN', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const idTerminal = randomUUID();
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+  const idCategoria = randomUUID();
+  const idPollo = randomUUID();
+
+  await asignarPin(appPool, { sedeId, idUsuario, pin: '1234' });
+  await autorizarTerminal(appPool, { sedeId, idTerminal });
+
+  const { id: horno } = await crearEstacion(appPool, { sedeId, nombre: 'Horno' });
+  await definirRuta(appPool, { sedeId, idUsuario, idEstacion: horno, idProducto: idPollo });
+  await aplicarProductoCreadoOActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idPollo, nombre: '1 pollo', id_categoria: idCategoria },
+  });
+  await aplicarPedidoConfirmado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_pedido: randomUUID(), canal: 'salon', items: [{ id_producto: idPollo, cantidad: 1 }] },
+  });
+  const [item] = await app.inject({ method: 'GET', url: `/cocina/estaciones/${horno}/items`, headers }).then((r) => r.json());
+
+  const sinTerminal = await app.inject({ method: 'POST', url: `/cocina/items/${item.id}/listo`, headers, payload: { pin: '1234' } });
+  assert.equal(sinTerminal.statusCode, 401);
+
+  const pinIncorrecto = await app.inject({
+    method: 'POST',
+    url: `/cocina/items/${item.id}/listo`,
+    headers: { ...headers, 'x-terminal-id': idTerminal },
+    payload: { pin: '0000' },
+  });
+  assert.equal(pinIncorrecto.statusCode, 400);
+  assert.ok(pinIncorrecto.json().error.length > 0); // nunca "" (hallazgo: PinIncorrectoError no trae mensaje propio)
+
+  const tomar = await app.inject({ method: 'POST', url: `/cocina/items/${item.id}/tomar`, headers });
+  assert.equal(tomar.statusCode, 204);
+
+  const listo = await app.inject({
+    method: 'POST',
+    url: `/cocina/items/${item.id}/listo`,
+    headers: { ...headers, 'x-terminal-id': idTerminal },
+    payload: { pin: '1234' },
+  });
+  assert.equal(listo.statusCode, 204);
+
+  const itemsFinal = await app.inject({ method: 'GET', url: `/cocina/estaciones/${horno}/items`, headers });
+  assert.equal(itemsFinal.json()[0].estado, 'listo');
 });
 
 test('listar usuarios por HTTP solo necesita x-sede-id (pantalla "quién soy")', async () => {

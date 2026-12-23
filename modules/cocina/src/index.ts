@@ -15,7 +15,14 @@ export {
   type TipoLinea,
   type Canal,
 } from './ruteo.js';
-export { rutaCocinaActualizada, contenidoRutaCocinaActualizada } from './eventos.js';
+export {
+  rutaCocinaActualizada,
+  contenidoRutaCocinaActualizada,
+  itemCocinaEnPreparacion,
+  contenidoItemCocinaEnPreparacion,
+  itemCocinaListo,
+  contenidoItemCocinaListo,
+} from './eventos.js';
 export {
   aplicarProductoCreadoOActualizado,
   obtenerProductoEspejoCocina,
@@ -26,7 +33,10 @@ export {
 export {
   aplicarPedidoConfirmado,
   listarItemsDeEstacion,
+  tomarItem,
+  marcarListo,
   ItemCocinaSinRutaError,
+  ItemCocinaInvalidoError,
   type EventoPedidoConfirmado,
   type ItemCocina,
 } from './items.js';

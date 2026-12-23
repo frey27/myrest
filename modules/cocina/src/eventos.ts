@@ -39,3 +39,51 @@ export const rutaCocinaActualizada = defineEvent({
     },
   },
 });
+
+export const contenidoItemCocinaEnPreparacion = z.object({
+  id_item: z.string().uuid(),
+  id_pedido: z.string().uuid(),
+  id_estacion: z.string().uuid(),
+  tomado_por: z.string().uuid(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Cocina). */
+export const itemCocinaEnPreparacion = defineEvent({
+  tipo: 'item_cocina.en_preparacion',
+  version: 1,
+  contenido: contenidoItemCocinaEnPreparacion,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_item: '77777777-7777-4777-8777-777777777777',
+      id_pedido: '99999999-9999-4999-8999-999999999999',
+      id_estacion: '55555555-5555-4555-8555-555555555555',
+      tomado_por: '44444444-4444-4444-8444-444444444444',
+    },
+  },
+});
+
+export const contenidoItemCocinaListo = z.object({
+  id_item: z.string().uuid(),
+  id_pedido: z.string().uuid(),
+  id_estacion: z.string().uuid(),
+  listo_por: z.string().uuid(),
+  minutos_preparacion: z.number().nonnegative(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Cocina). */
+export const itemCocinaListo = defineEvent({
+  tipo: 'item_cocina.listo',
+  version: 1,
+  contenido: contenidoItemCocinaListo,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_item: '77777777-7777-4777-8777-777777777777',
+      id_pedido: '99999999-9999-4999-8999-999999999999',
+      id_estacion: '55555555-5555-4555-8555-555555555555',
+      listo_por: '44444444-4444-4444-8444-444444444444',
+      minutos_preparacion: 12.5,
+    },
+  },
+});

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { createPool, withSede, runMigrations, ensurePostgres } from '@myrest/db';
-import { crearRol, crearUsuario } from '@myrest/identidad';
+import { crearRol, crearUsuario, asignarPin, autorizarTerminal } from '@myrest/identidad';
 import { crearCategoria, crearProducto } from '@myrest/carta';
 import { consultarPorSede } from '@myrest/outbox';
 import { aplicarProductoCreado } from '@myrest/pedidos';
@@ -53,6 +53,11 @@ await crearProducto(appPool, { sedeId, idUsuario, nombre: 'Gaseosa 1.5L', precio
 const { id: idEstacion } = await crearEstacion(appPool, { sedeId, nombre: 'Cocina', esDefault: true });
 await definirRuta(appPool, { sedeId, idUsuario, idEstacion });
 
+const PIN = '1234';
+const idTerminal = randomUUID();
+await asignarPin(appPool, { sedeId, idUsuario, pin: PIN });
+await autorizarTerminal(appPool, { sedeId, idTerminal });
+
 // Sin un consumidor real de Pub/Sub todavía (pendiente conocido, ver
 // bitácora), Pedidos/Cocina nunca se enteran de los productos que Carta
 // publica — sin este relevo manual del evento real, `agregarItem`
@@ -80,6 +85,8 @@ writeFileSync(
     idCategoria,
     idProducto,
     idEstacion,
+    idTerminal,
+    pin: PIN,
     apiPort: 3101,
     webPort: 3100,
     apiBaseUrl: 'http://localhost:3101',

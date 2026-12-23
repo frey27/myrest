@@ -36,3 +36,19 @@ export function obtenerEstacionElegida(): string | null {
 export function elegirEstacion(idEstacion: string): void {
   window.localStorage.setItem(LLAVE_ESTACION, idEstacion);
 }
+
+const LLAVE_TERMINAL = 'myrest.idTerminal';
+
+/**
+ * Identidad del dispositivo (no de la persona): se genera una sola vez por
+ * tablet y queda fija, para que el dueño la autorice (`autorizarTerminal`,
+ * ticket 17) antes de que el PIN de "marcar listo" (ticket 38) funcione ahí.
+ */
+export function obtenerTerminalId(): string {
+  let idTerminal = window.localStorage.getItem(LLAVE_TERMINAL);
+  if (!idTerminal) {
+    idTerminal = crypto.randomUUID();
+    window.localStorage.setItem(LLAVE_TERMINAL, idTerminal);
+  }
+  return idTerminal;
+}
