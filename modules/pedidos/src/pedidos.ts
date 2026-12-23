@@ -339,6 +339,7 @@ export async function modificarPedido(
   datos: {
     sedeId: string;
     pedidoId: string;
+    idUsuario: string;
     autorizadoPor: string;
     agregar?: { idProducto: string; cantidad: number; nota?: string }[];
     quitar?: string[];
@@ -448,7 +449,11 @@ export async function modificarPedido(
       ocurrido_en: new Date().toISOString(),
       id_entidad: datos.pedidoId,
       id_correlacion: randomUUID(),
-      actor: datos.autorizadoPor,
+      // "actor" es quien pidió la modificación; "autorizado_por" (en el
+      // contenido) es quien respondió por ella — pueden ser personas
+      // distintas, igual que ya separa cancelarPedido (hallazgo de
+      // seguridad: repudiación).
+      actor: datos.idUsuario,
       contenido,
     });
 

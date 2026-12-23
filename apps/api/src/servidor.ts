@@ -262,6 +262,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
       const resultado = await modificarPedido(pool, {
         sedeId: request.sedeId,
         pedidoId: request.params.id,
+        idUsuario: request.idUsuario,
         autorizadoPor,
         agregar,
         quitar,

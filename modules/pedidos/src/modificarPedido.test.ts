@@ -60,7 +60,7 @@ test('sin autorización no se puede modificar un pedido ya enviado a cocina', as
   const { idPedido } = await pedidoConfirmadoConUnItem(sedeId);
 
   await assert.rejects(
-    () => modificarPedido(appPool, { sedeId, pedidoId: idPedido, autorizadoPor: '', cambiarCantidad: [] }),
+    () => modificarPedido(appPool, { sedeId, pedidoId: idPedido, idUsuario: randomUUID(), autorizadoPor: '', cambiarCantidad: [] }),
     PedidoInvalidoError,
   );
 });
@@ -79,6 +79,7 @@ test('el total se recalcula correctamente después de agregar un ítem', async (
   const resultado = await modificarPedido(appPool, {
     sedeId,
     pedidoId: idPedido,
+    idUsuario: randomUUID(),
     autorizadoPor: idEncargado,
     agregar: [{ idProducto: idGaseosa, cantidad: 1 }],
   });
@@ -94,6 +95,7 @@ test('la edición no borra las líneas anteriores: queda una nueva versión y el
   await modificarPedido(appPool, {
     sedeId,
     pedidoId: idPedido,
+    idUsuario: randomUUID(),
     autorizadoPor: idEncargado,
     cambiarCantidad: [{ itemId: idItem, cantidad: 3 }],
   });
@@ -117,19 +119,22 @@ test('la edición no borra las líneas anteriores: queda una nueva versión y el
 
 test('pedido.modificado indica qué cambió y el nuevo total', async () => {
   const sedeId = randomUUID();
+  const idUsuario = randomUUID();
   const idEncargado = randomUUID();
   const { idPedido, idItem } = await pedidoConfirmadoConUnItem(sedeId);
 
   await modificarPedido(appPool, {
     sedeId,
     pedidoId: idPedido,
+    idUsuario,
     autorizadoPor: idEncargado,
     quitar: [idItem],
   });
 
   const { rows } = await workerPool.query<{
+    actor: string;
     contenido: { cambios: { tipo: string; nombre: string }[]; total_nuevo: number; autorizado_por?: string };
-  }>("SELECT contenido FROM outbox_eventos WHERE tipo = 'pedido.modificado' AND id_entidad = $1", [idPedido]);
+  }>("SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'pedido.modificado' AND id_entidad = $1", [idPedido]);
   assert.equal(rows.length, 1);
   const { cambios, total_nuevo, autorizado_por } = rows[0]!.contenido;
   assert.equal(cambios.length, 1);
@@ -137,6 +142,10 @@ test('pedido.modificado indica qué cambió y el nuevo total', async () => {
   assert.equal(cambios[0]?.nombre, '1 pollo');
   assert.equal(total_nuevo, 0);
   assert.equal(autorizado_por, idEncargado);
+  // "actor" es quien pidió la modificación (la sesión real); "autorizado_por"
+  // es quien respondió por ella — pueden ser personas distintas, igual que
+  // ya separa cancelarPedido (hallazgo de seguridad: repudiación).
+  assert.equal(rows[0]?.actor, idUsuario);
 });
 
 test('antes de llegar a cocina, la edición se permite libremente sin autorización', async () => {

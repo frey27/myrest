@@ -266,6 +266,12 @@ test('modificar un pedido confirmado por HTTP agrega un ítem y devuelve el nuev
 
   assert.equal(respuesta.statusCode, 200);
   assert.equal(respuesta.json().totalNuevo, 8100);
+
+  const { rows } = await workerPool.query<{ actor: string }>(
+    "SELECT actor FROM outbox_eventos WHERE tipo = 'pedido.modificado' AND id_entidad = $1",
+    [idPedido],
+  );
+  assert.equal(rows[0]?.actor, idUsuario); // quien pidió la edición (la sesión real), no el autorizadoPor del body
 });
 
 test('modificar sin autorizadoPor se rechaza (400)', async () => {
