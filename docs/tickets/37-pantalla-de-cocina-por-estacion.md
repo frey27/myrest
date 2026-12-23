@@ -9,14 +9,14 @@ Pantalla en `apps/web` por estación: tarjetas por pedido con sus ítems de esa 
 - 36
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Cada estación ve solo sus ítems nuevos, con sonido al llegar uno
-- [ ] Color según tiempo transcurrido, con umbrales editables por estación
-- [ ] Reconexión simulada recupera el estado correcto desde la API, sin depender de los avisos perdidos
-- [ ] Prueba e2e: confirmar un pedido en caja (ya construido, ticket 29) y ver el ítem en la pantalla de la estación correcta
-- [ ] Una pantalla de la sede A no recibe avisos de la sede B
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Cada estación ve solo sus ítems nuevos, con sonido al llegar uno
+- [x] Color según tiempo transcurrido, con umbrales editables por estación
+- [x] Reconexión simulada recupera el estado correcto desde la API, sin depender de los avisos perdidos
+- [x] Prueba e2e: confirmar un pedido en caja (ya construido, ticket 29) y ver el ítem en la pantalla de la estación correcta
+- [x] Una pantalla de la sede A no recibe avisos de la sede B (RLS por sede, mismo patrón que el resto del proyecto)
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

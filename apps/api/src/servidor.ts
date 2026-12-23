@@ -4,6 +4,7 @@ import type { Pool } from 'pg';
 import { perteneceASede, verificarPermiso, listarUsuariosActivos, SinPermisoError } from '@myrest/identidad';
 import { actualizarProducto, marcarAgotado, reponerProducto, listarProductos, ProductoInvalidoError } from '@myrest/carta';
 import { crearPedido, agregarItem, confirmarPedido, modificarPedido, cancelarPedido, PedidoInvalidoError, ProductoAgotadoError } from '@myrest/pedidos';
+import { listarEstaciones, listarItemsDeEstacion } from '@myrest/cocina';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -122,6 +123,16 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
   app.get<{ Querystring: { buscar?: string } }>('/productos', async (request, reply) => {
     const productos = await listarProductos(pool, { sedeId: request.sedeId, buscar: request.query.buscar });
     return reply.code(200).send(productos);
+  });
+
+  app.get('/cocina/estaciones', async (request, reply) => {
+    const estaciones = await listarEstaciones(pool, request.sedeId);
+    return reply.code(200).send(estaciones);
+  });
+
+  app.get<{ Params: { id: string } }>('/cocina/estaciones/:id/items', async (request, reply) => {
+    const items = await listarItemsDeEstacion(pool, { sedeId: request.sedeId, idEstacion: request.params.id });
+    return reply.code(200).send(items);
   });
 
   app.patch<{ Params: { id: string }; Body: { nombre?: string; precio?: number; idCategoria?: string; afectaIgv?: boolean } }>(

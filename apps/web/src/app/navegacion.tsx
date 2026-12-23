@@ -10,7 +10,7 @@ const ENLACES = [
 
 export function Navegacion(): React.ReactElement | null {
   const pathname = usePathname();
-  if (pathname === '/quien-soy') return null;
+  if (pathname === '/quien-soy' || pathname.startsWith('/cocina')) return null;
 
   return (
     <nav style={{ display: 'flex', gap: 8, padding: '16px 24px 0' }}>

@@ -1,4 +1,5 @@
 const LLAVE_USUARIO = 'myrest.idUsuario';
+const LLAVE_ESTACION = 'myrest.idEstacion';
 
 /**
  * Sin pantalla de login real todavía (Identity Platform, más adelante): la
@@ -24,4 +25,14 @@ export function elegirUsuario(idUsuario: string): void {
 
 export function olvidarUsuario(): void {
   window.localStorage.removeItem(LLAVE_USUARIO);
+}
+
+/** Igual que el usuario elegido: cada tablet de cocina se queda fija en su estación hasta que alguien la cambie. */
+export function obtenerEstacionElegida(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(LLAVE_ESTACION);
+}
+
+export function elegirEstacion(idEstacion: string): void {
+  window.localStorage.setItem(LLAVE_ESTACION, idEstacion);
 }

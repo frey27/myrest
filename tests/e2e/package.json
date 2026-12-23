@@ -13,6 +13,7 @@
     "@myrest/db": "*",
     "@myrest/identidad": "*",
     "@myrest/carta": "*",
+    "@myrest/cocina": "*",
     "@myrest/outbox": "*",
     "@myrest/pedidos": "*"
   }

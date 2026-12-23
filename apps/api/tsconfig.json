@@ -10,6 +10,7 @@
     { "path": "../../packages/outbox" },
     { "path": "../../modules/identidad" },
     { "path": "../../modules/carta" },
+    { "path": "../../modules/cocina" },
     { "path": "../../modules/pedidos" }
   ]
 }

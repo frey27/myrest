@@ -15,6 +15,7 @@ import { crearRol, crearUsuario } from '@myrest/identidad';
 import { crearCategoria, crearProducto } from '@myrest/carta';
 import { consultarPorSede } from '@myrest/outbox';
 import { aplicarProductoCreado } from '@myrest/pedidos';
+import { crearEstacion, definirRuta, aplicarProductoCreadoOActualizado } from '@myrest/cocina';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..', '..');
@@ -31,7 +32,7 @@ const migratorPool = createPool({ ...conexion, user: 'myrest_migrator', password
 for (const pkg of ['outbox', 'idempotency']) {
   await runMigrations(migratorPool, path.join(root, 'packages', pkg, 'migrations'));
 }
-for (const pkg of ['identidad', 'carta', 'pedidos']) {
+for (const pkg of ['identidad', 'carta', 'cocina', 'pedidos']) {
   await runMigrations(migratorPool, path.join(root, 'modules', pkg, 'migrations'));
 }
 await migratorPool.end();
@@ -49,14 +50,19 @@ const { id: idCategoria } = await crearCategoria(appPool, { sedeId, nombre: 'Pol
 const { id: idProducto } = await crearProducto(appPool, { sedeId, idUsuario, nombre: '1 pollo', precio: 7100, idCategoria });
 await crearProducto(appPool, { sedeId, idUsuario, nombre: 'Gaseosa 1.5L', precio: 1000, idCategoria });
 
+const { id: idEstacion } = await crearEstacion(appPool, { sedeId, nombre: 'Cocina', esDefault: true });
+await definirRuta(appPool, { sedeId, idUsuario, idEstacion });
+
 // Sin un consumidor real de Pub/Sub todavía (pendiente conocido, ver
-// bitácora), Pedidos nunca se entera de los productos que Carta publica —
-// sin este relevo manual del evento real, `agregarItem` rechazaría
-// cualquier producto como "no disponible" en las pruebas de la pantalla
-// de toma de pedidos (ticket 29).
+// bitácora), Pedidos/Cocina nunca se enteran de los productos que Carta
+// publica — sin este relevo manual del evento real, `agregarItem`
+// rechazaría cualquier producto como "no disponible" en las pruebas de la
+// pantalla de toma de pedidos (ticket 29), y Cocina no tendría productos
+// en su propio espejo para rutear (ticket 36).
 const eventos = await consultarPorSede(workerPool, sedeId);
 for (const evento of eventos.filter((e) => e.tipo === 'producto.creado')) {
   await aplicarProductoCreado(workerPool, evento);
+  await aplicarProductoCreadoOActualizado(workerPool, evento);
 }
 
 await appPool.end();
@@ -73,6 +79,7 @@ writeFileSync(
     idUsuario,
     idCategoria,
     idProducto,
+    idEstacion,
     apiPort: 3101,
     webPort: 3100,
     apiBaseUrl: 'http://localhost:3101',

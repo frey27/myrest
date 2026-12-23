@@ -11,6 +11,7 @@ import { crearRol, crearUsuario, listarUsuariosActivos } from '@myrest/identidad
 import { crearCategoria, crearProducto, listarProductos } from '@myrest/carta';
 import { consultarPorSede } from '@myrest/outbox';
 import { aplicarProductoCreado } from '@myrest/pedidos';
+import { crearEstacion, definirRuta, aplicarProductoCreadoOActualizado } from '@myrest/cocina';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dbPkg = path.join(here, '..', 'packages', 'db');
@@ -18,6 +19,7 @@ const outboxPkg = path.join(here, '..', 'packages', 'outbox');
 const idempotencyPkg = path.join(here, '..', 'packages', 'idempotency');
 const identidadPkg = path.join(here, '..', 'modules', 'identidad');
 const cartaPkg = path.join(here, '..', 'modules', 'carta');
+const cocinaPkg = path.join(here, '..', 'modules', 'cocina');
 const pedidosPkg = path.join(here, '..', 'modules', 'pedidos');
 
 const HOST = 'localhost';
@@ -41,7 +43,7 @@ const migratorPool = createPool({
 });
 const applied = (
   await Promise.all(
-    [outboxPkg, idempotencyPkg, identidadPkg, cartaPkg, pedidosPkg].map((pkg) =>
+    [outboxPkg, idempotencyPkg, identidadPkg, cartaPkg, cocinaPkg, pedidosPkg].map((pkg) =>
       runMigrations(migratorPool, path.join(pkg, 'migrations')),
     ),
   )
@@ -78,14 +80,21 @@ if (existente.length > 0) {
     await crearProducto(appPool, { sedeId: SEDE_ID, idUsuario: idUsuarioSemilla, idCategoria, ...producto });
   }
 
+  // Una sola estación por ahora, marcada por defecto: cualquier línea sin
+  // regla propia de todas formas tiene dónde aparecer (ticket 35).
+  const { id: idEstacionCocina } = await crearEstacion(appPool, { sedeId: SEDE_ID, nombre: 'Cocina', esDefault: true });
+  await definirRuta(appPool, { sedeId: SEDE_ID, idUsuario: idUsuarioSemilla, idEstacion: idEstacionCocina });
+
   // Sin un consumidor real de Pub/Sub todavía (pendiente conocido, ver
-  // bitácora), Pedidos nunca se entera de los productos que Carta publica.
-  // Mismo relevo manual que ya hacen las pruebas (`aplicarProductoCreado`),
-  // pero aquí a partir del evento real que `crearProducto` dejó en el
-  // outbox, no uno reconstruido a mano.
+  // bitácora), Pedidos/Cocina nunca se enteran de los productos que Carta
+  // publica. Mismo relevo manual que ya hacen las pruebas
+  // (`aplicarProductoCreado`/`aplicarProductoCreadoOActualizado`), pero
+  // aquí a partir del evento real que `crearProducto` dejó en el outbox,
+  // no uno reconstruido a mano.
   const eventos = await consultarPorSede(workerPool, SEDE_ID);
   for (const evento of eventos.filter((e) => e.tipo === 'producto.creado')) {
     await aplicarProductoCreado(workerPool, evento);
+    await aplicarProductoCreadoOActualizado(workerPool, evento);
   }
 }
 

@@ -59,6 +59,32 @@ export async function editarPrecio(id: string, precio: number): Promise<void> {
   await apiFetch(`/productos/${id}`, { method: 'PATCH', body: JSON.stringify({ precio }) });
 }
 
+export interface EstacionResumen {
+  id: string;
+  nombre: string;
+  umbralAmarilloSegundos: number;
+  umbralRojoSegundos: number;
+}
+
+export interface ItemCocinaResumen {
+  id: string;
+  idPedido: string;
+  nombre: string;
+  cantidad: number;
+  estado: 'nuevo' | 'en_preparacion' | 'listo';
+  creadoEn: string;
+}
+
+export async function listarEstaciones(): Promise<EstacionResumen[]> {
+  const respuesta = await apiFetch('/cocina/estaciones');
+  return respuesta.json();
+}
+
+export async function listarItemsDeEstacion(idEstacion: string): Promise<ItemCocinaResumen[]> {
+  const respuesta = await apiFetch(`/cocina/estaciones/${idEstacion}/items`);
+  return respuesta.json();
+}
+
 export async function marcarAgotado(id: string): Promise<void> {
   await apiFetch(`/productos/${id}/agotado`, { method: 'POST', body: JSON.stringify({}) });
 }

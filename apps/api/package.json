@@ -12,6 +12,7 @@
   "dependencies": {
     "@fastify/cors": "^11.4.3",
     "@myrest/carta": "*",
+    "@myrest/cocina": "*",
     "@myrest/db": "*",
     "@myrest/identidad": "*",
     "@myrest/outbox": "*",

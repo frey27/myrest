@@ -8,6 +8,7 @@ import { createPool, runMigrations, ensurePostgres, withSede, type EphemeralPost
 import { crearUsuario, crearRol } from '@myrest/identidad';
 import { crearCategoria as crearCategoriaCarta, crearProducto as crearProductoCarta } from '@myrest/carta';
 import { aplicarProductoCreado } from '@myrest/pedidos';
+import { crearEstacion, definirRuta, aplicarProductoCreadoOActualizado, aplicarPedidoConfirmado } from '@myrest/cocina';
 import { crearServidorApi } from './servidor.js';
 import type { FastifyInstance } from 'fastify';
 
@@ -17,6 +18,7 @@ const outboxPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages'
 const idempotencyPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'idempotency');
 const identidadDir = path.join(import.meta.dirname, '..', '..', '..', 'modules', 'identidad');
 const cartaDir = path.join(import.meta.dirname, '..', '..', '..', 'modules', 'carta');
+const cocinaDir = path.join(import.meta.dirname, '..', '..', '..', 'modules', 'cocina');
 const pedidosDir = path.join(import.meta.dirname, '..', '..', '..', 'modules', 'pedidos');
 
 let pg: EphemeralPostgres;
@@ -36,6 +38,7 @@ before(async () => {
   await runMigrations(migratorPool, path.join(idempotencyPkgDir, 'migrations'));
   await runMigrations(migratorPool, path.join(identidadDir, 'migrations'));
   await runMigrations(migratorPool, path.join(cartaDir, 'migrations'));
+  await runMigrations(migratorPool, path.join(cocinaDir, 'migrations'));
   await runMigrations(migratorPool, path.join(pedidosDir, 'migrations'));
 
   appPool = createPool({ host: pg.host, port: pg.port, database: PGDATABASE, user: 'myrest_app', password: 'myrest_app_local' });
@@ -426,6 +429,38 @@ test('listar productos por HTTP, con búsqueda', async () => {
   assert.equal(filtrados.statusCode, 200);
   assert.equal(filtrados.json().length, 1);
   assert.equal(filtrados.json()[0].nombre, '1 pollo');
+});
+
+test('listar estaciones e ítems de cocina por HTTP', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+  const idCategoria = randomUUID();
+  const idPollo = randomUUID();
+
+  const { id: horno } = await crearEstacion(appPool, { sedeId, nombre: 'Horno' });
+  await definirRuta(appPool, { sedeId, idUsuario, idEstacion: horno, idProducto: idPollo });
+  await aplicarProductoCreadoOActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idPollo, nombre: '1 pollo', id_categoria: idCategoria },
+  });
+  await aplicarPedidoConfirmado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_pedido: randomUUID(), canal: 'salon', items: [{ id_producto: idPollo, cantidad: 1 }] },
+  });
+
+  const estaciones = await app.inject({ method: 'GET', url: '/cocina/estaciones', headers });
+  assert.equal(estaciones.statusCode, 200);
+  assert.equal(estaciones.json().length, 1);
+  assert.equal(estaciones.json()[0].nombre, 'Horno');
+
+  const items = await app.inject({ method: 'GET', url: `/cocina/estaciones/${horno}/items`, headers });
+  assert.equal(items.statusCode, 200);
+  assert.equal(items.json().length, 1);
+  assert.equal(items.json()[0].nombre, '1 pollo');
+  assert.equal(items.json()[0].estado, 'nuevo');
 });
 
 test('listar usuarios por HTTP solo necesita x-sede-id (pantalla "quién soy")', async () => {

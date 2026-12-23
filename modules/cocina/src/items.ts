@@ -146,6 +146,7 @@ export interface ItemCocina {
   cantidad: number;
   idEstacion: string;
   estado: 'nuevo' | 'en_preparacion' | 'listo';
+  creadoEn: string;
 }
 
 /** Ítems de una estación, para su pantalla (ticket 37). */
@@ -159,8 +160,9 @@ export async function listarItemsDeEstacion(pool: Pool, datos: { sedeId: string;
       cantidad: number;
       id_estacion: string;
       estado: 'nuevo' | 'en_preparacion' | 'listo';
+      creado_en: Date;
     }>(
-      `SELECT id, id_pedido, id_producto, nombre, cantidad, id_estacion, estado
+      `SELECT id, id_pedido, id_producto, nombre, cantidad, id_estacion, estado, creado_en
        FROM items_cocina WHERE id_estacion = $1 ORDER BY creado_en`,
       [datos.idEstacion],
     );
@@ -172,6 +174,7 @@ export async function listarItemsDeEstacion(pool: Pool, datos: { sedeId: string;
       cantidad: r.cantidad,
       idEstacion: r.id_estacion,
       estado: r.estado,
+      creadoEn: r.creado_en.toISOString(),
     }));
   });
 }
