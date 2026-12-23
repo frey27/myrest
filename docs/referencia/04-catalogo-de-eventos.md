@@ -69,7 +69,7 @@ Publica ocho eventos, uno por cada hecho importante en la vida de un pedido. `id
 | Evento (v1) | Se publica cuando | Datos propios | Lo reciben y qué hacen |
 |---|---|---|---|
 | `pedido.creado` | Se abre un pedido (salón, llevar o delivery). | `id_pedido`, `canal`, `mesa?`, `id_cliente?` (seudónimo), `id_usuario` | Tiempo real: lo muestra en las pantallas de la sede. |
-| `pedido.confirmado` | El pedido se envía a cocina (o se cobra, según el parámetro). | `id_pedido`, `items[]` (`id_producto`, nombre, cantidad, precio unitario, notas), `subtotal`, `descuento`, `total` | Cocina: crea un ítem por producto en su estación. Impresión: comanda. CRM: cuenta la compra del cliente. |
+| `pedido.confirmado` | El pedido se envía a cocina (o se cobra, según el parámetro). | `id_pedido`, `canal`, `items[]` (`id_producto`, nombre, cantidad, precio unitario, notas), `subtotal`, `descuento`, `total` | Cocina: crea un ítem por producto en su estación (el ruteo depende del canal, ticket 35). Impresión: comanda. CRM: cuenta la compra del cliente. |
 | `pedido.modificado` | Se agrega, quita o cambia un ítem ya confirmado. | `id_pedido`, `cambios[]`, `total_nuevo`, `autorizado_por?` | Cocina: actualiza o anula los ítems. Impresión: reimprime la comanda marcada como modificada. |
 | `pedido.cancelado` | Se cancela el pedido entero, con PIN si ya estaba en cocina. | `id_pedido`, `motivo`, `autorizado_por` | Cocina: retira los ítems. Pagos: si había pago, exige devolución. Delivery: libera la entrega. |
 | `pedido.listo` | Todos los ítems del pedido están listos. | `id_pedido`, `canal` | Tiempo real: avisa a salón o a delivery. Delivery: lo deja pendiente de asignar. |

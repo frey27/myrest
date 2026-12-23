@@ -11,14 +11,14 @@ Al recibir `pedido.confirmado`, Cocina crea un ítem por línea en la estación 
 - 35
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] `producto.creado`/`producto.actualizado` incluyen `es_combo`/`componentes` cuando corresponde
-- [ ] Cocina mantiene su propio espejo de productos (incluye combos y sus componentes) a partir de esos eventos
-- [ ] Al recibir `pedido.confirmado`, se crea un ítem de cocina por línea no-combo, resolviendo su estación con la tabla de ruteo
-- [ ] Un combo se divide en un ítem por componente, cada uno con su propia estación resuelta
-- [ ] Recibir el mismo `pedido.confirmado` dos veces no duplica ítems
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] `producto.creado`/`producto.actualizado` incluyen `es_combo`/`componentes` cuando corresponde
+- [x] Cocina mantiene su propio espejo de productos (incluye combos y sus componentes) a partir de esos eventos
+- [x] Al recibir `pedido.confirmado`, se crea un ítem de cocina por línea no-combo, resolviendo su estación con la tabla de ruteo
+- [x] Un combo se divide en un ítem por componente, cada uno con su propia estación resuelta
+- [x] Recibir el mismo `pedido.confirmado` dos veces no duplica ítems
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

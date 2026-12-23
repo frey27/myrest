@@ -182,6 +182,8 @@ export async function crearProducto(pool: Pool, datos: DatosNuevoProducto): Prom
           precio: datos.precio,
           afecta_igv: afectaIgv,
           activo: true,
+          es_combo: datos.esCombo ?? false,
+          componentes: datos.componentes?.map((c) => ({ id_producto: c.productoId, cantidad: c.cantidad ?? 1 })),
         }),
       });
 
@@ -229,7 +231,8 @@ export async function actualizarProducto(
         id_categoria: string;
         afecta_igv: boolean;
         estado: EstadoProducto;
-      }>('SELECT nombre, precio, id_categoria, afecta_igv, estado FROM productos WHERE id = $1 FOR UPDATE', [datos.id]);
+        es_combo: boolean;
+      }>('SELECT nombre, precio, id_categoria, afecta_igv, estado, es_combo FROM productos WHERE id = $1 FOR UPDATE', [datos.id]);
       const actual = rows[0];
       if (!actual) return; // no existe en esta sede: nada que actualizar ni publicar
 
@@ -274,12 +277,20 @@ export async function actualizarProducto(
         precio,
         afecta_igv: afectaIgv,
         activo: estado === 'activo',
+        es_combo: actual.es_combo,
       };
       if (datos.precio !== undefined && datos.precio !== actual.precio) {
         contenido.precio_anterior = actual.precio;
       }
       if (datos.afectaIgv !== undefined && datos.afectaIgv !== actual.afecta_igv) {
         contenido.afecta_igv_anterior = actual.afecta_igv;
+      }
+      if (actual.es_combo) {
+        const { rows: componentes } = await client.query<{ componente_id: string; cantidad: number }>(
+          'SELECT componente_id, cantidad FROM combo_componentes WHERE combo_id = $1',
+          [datos.id],
+        );
+        contenido.componentes = componentes.map((c) => ({ id_producto: c.componente_id, cantidad: c.cantidad }));
       }
 
       await appendToOutbox(client, {

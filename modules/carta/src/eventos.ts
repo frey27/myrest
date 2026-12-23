@@ -10,6 +10,8 @@ const basePayload = {
   actor: 'sistema-carta',
 };
 
+const componenteDeCombo = z.object({ id_producto: z.string().uuid(), cantidad: z.number().int().positive() });
+
 export const contenidoProductoCreado = z.object({
   id_producto: z.string().uuid(),
   nombre: z.string().min(1),
@@ -17,6 +19,12 @@ export const contenidoProductoCreado = z.object({
   precio: z.number().int().nonnegative(),
   afecta_igv: z.boolean(),
   activo: z.boolean(),
+  // Cocina (ticket 36) necesita saber si un producto es un combo y de qué
+  // componentes, para dividirlo en un ítem por componente al recibir
+  // `pedido.confirmado` — ningún módulo consulta a Carta directamente
+  // (CLAUDE.md, regla 2), así que esto viaja en el evento.
+  es_combo: z.boolean().optional(),
+  componentes: z.array(componenteDeCombo).optional(),
 });
 
 /** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Carta). */
@@ -46,6 +54,8 @@ export const contenidoProductoActualizado = z.object({
   activo: z.boolean(),
   precio_anterior: z.number().int().nonnegative().optional(),
   afecta_igv_anterior: z.boolean().optional(),
+  es_combo: z.boolean().optional(),
+  componentes: z.array(componenteDeCombo).optional(),
 });
 
 /** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Carta). */

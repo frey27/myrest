@@ -16,3 +16,11 @@ export {
   type Canal,
 } from './ruteo.js';
 export { rutaCocinaActualizada, contenidoRutaCocinaActualizada } from './eventos.js';
+export {
+  aplicarProductoCreadoOActualizado,
+  obtenerProductoEspejoCocina,
+  type EventoProductoCreadoOActualizado,
+  type ProductoEspejoCocina,
+  type ComponenteDeCombo,
+} from './espejoProductos.js';
+export { aplicarPedidoConfirmado, listarItemsDeEstacion, type EventoPedidoConfirmado, type ItemCocina } from './items.js';

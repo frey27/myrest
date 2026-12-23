@@ -231,6 +231,49 @@ test('un combo guarda sus componentes con la estación de cada uno', async () =>
   assert.deepEqual(estaciones, ['despacho', 'horno']);
 });
 
+test('producto.creado y producto.actualizado publican la estructura del combo para que Cocina la pueda dividir', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  const pollo = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: 'Pollo', precio: 7100, idCategoria });
+  const gaseosa = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: 'Gaseosa', precio: 1000, idCategoria });
+
+  const combo = await crearProducto(appPool, {
+    idUsuario: randomUUID(),
+    sedeId,
+    nombre: 'Combo pollo + gaseosa',
+    precio: 7700,
+    idCategoria,
+    esCombo: true,
+    componentes: [{ productoId: pollo.id }, { productoId: gaseosa.id }],
+  });
+
+  const { rows: creadoRows } = await workerPool.query<{ contenido: { es_combo?: boolean; componentes?: { id_producto: string; cantidad: number }[] } }>(
+    "SELECT contenido FROM outbox_eventos WHERE tipo = 'producto.creado' AND id_entidad = $1",
+    [combo.id],
+  );
+  assert.equal(creadoRows[0]?.contenido.es_combo, true);
+  const idsCreado = creadoRows[0]?.contenido.componentes?.map((c) => c.id_producto).sort();
+  assert.deepEqual(idsCreado, [pollo.id, gaseosa.id].sort());
+
+  // Un producto normal (no combo) también lleva es_combo: false, para que
+  // el espejo de Cocina sepa que no hay nada que dividir.
+  const { rows: polloRows } = await workerPool.query<{ contenido: { es_combo?: boolean } }>(
+    "SELECT contenido FROM outbox_eventos WHERE tipo = 'producto.creado' AND id_entidad = $1",
+    [pollo.id],
+  );
+  assert.equal(polloRows[0]?.contenido.es_combo, false);
+
+  // actualizarProducto siempre reenvía la estructura del combo, aunque la
+  // edición en sí no la toque (aquí solo cambia el precio).
+  await actualizarProducto(appPool, { idUsuario: randomUUID(), sedeId, id: combo.id, precio: 8000 });
+  const { rows: actualizadoRows } = await workerPool.query<{ contenido: { es_combo?: boolean; componentes?: { id_producto: string }[] } }>(
+    "SELECT contenido FROM outbox_eventos WHERE tipo = 'producto.actualizado' AND id_entidad = $1",
+    [combo.id],
+  );
+  assert.equal(actualizadoRows[0]?.contenido.es_combo, true);
+  assert.equal(actualizadoRows[0]?.contenido.componentes?.length, 2);
+});
+
 test('marcar un producto en oferta exige un descuento', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);

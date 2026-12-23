@@ -253,9 +253,10 @@ export async function confirmarPedido(
   }
 
   return withSede(pool, datos.sedeId, async (client) => {
-    const { rows: pedidoRows } = await client.query<{ estado: string }>('SELECT estado FROM pedidos WHERE id = $1 FOR UPDATE', [
-      datos.id,
-    ]);
+    const { rows: pedidoRows } = await client.query<{ estado: string; canal: string }>(
+      'SELECT estado, canal FROM pedidos WHERE id = $1 FOR UPDATE',
+      [datos.id],
+    );
     const pedido = pedidoRows[0];
     if (!pedido) throw new PedidoInvalidoError('el pedido no existe en esta sede');
     if (pedido.estado !== 'borrador') throw new PedidoInvalidoError('solo un pedido en borrador se puede confirmar');
@@ -282,6 +283,7 @@ export async function confirmarPedido(
 
     const contenido = contenidoPedidoConfirmado.parse({
       id_pedido: datos.id,
+      canal: pedido.canal,
       items: items.map((i) => ({
         id_producto: i.id_producto,
         nombre: i.nombre,

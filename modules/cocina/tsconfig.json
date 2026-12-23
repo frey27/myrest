@@ -5,5 +5,10 @@
     "rootDir": "src"
   },
   "include": ["src"],
-  "references": [{ "path": "../../packages/db" }, { "path": "../../packages/events" }, { "path": "../../packages/outbox" }]
+  "references": [
+    { "path": "../../packages/db" },
+    { "path": "../../packages/events" },
+    { "path": "../../packages/idempotency" },
+    { "path": "../../packages/outbox" }
+  ]
 }

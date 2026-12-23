@@ -44,6 +44,7 @@ const itemPedidoConfirmado = z.object({
 
 export const contenidoPedidoConfirmado = z.object({
   id_pedido: z.string().uuid(),
+  canal: z.enum(['salon', 'llevar', 'delivery']),
   items: z.array(itemPedidoConfirmado).min(1),
   subtotal: z.number().int().nonnegative(),
   descuento: z.number().int().nonnegative(),
@@ -59,6 +60,7 @@ export const pedidoConfirmado = defineEvent({
     ...basePayload,
     contenido: {
       id_pedido: '99999999-9999-4999-8999-999999999999',
+      canal: 'salon',
       items: [{ id_producto: '66666666-6666-4666-8666-666666666666', nombre: '1 pollo', cantidad: 1, precio_unitario: 7100 }],
       subtotal: 7100,
       descuento: 0,

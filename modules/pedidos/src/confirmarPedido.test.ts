@@ -81,17 +81,20 @@ test('pedido.confirmado trae todos los datos de cada línea, sin que el receptor
 
   const { rows } = await workerPool.query<{
     actor: string;
-    contenido: { items: { id_producto: string; nombre: string; cantidad: number; precio_unitario: number }[]; total: number };
+    contenido: { items: { id_producto: string; nombre: string; cantidad: number; precio_unitario: number }[]; total: number; canal: string };
   }>("SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'pedido.confirmado' AND id_entidad = $1", [idPedido]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.actor, idUsuario);
-  const { items, total } = rows[0]!.contenido;
+  const { items, total, canal } = rows[0]!.contenido;
   assert.equal(items.length, 2);
   const pollo = items.find((i) => i.id_producto === idProducto1);
   assert.equal(pollo?.nombre, '1 pollo');
   assert.equal(pollo?.cantidad, 1);
   assert.equal(pollo?.precio_unitario, 7100);
   assert.equal(total, 9100);
+  // Cocina (ticket 36) necesita el canal para resolver la estación de cada
+  // línea (ej. ensalada rutea distinto en salón que para llevar).
+  assert.equal(canal, 'salon');
 });
 
 test('el pedido pasa a cocina según el parámetro configurado: rechaza un motivo que no corresponde', async () => {

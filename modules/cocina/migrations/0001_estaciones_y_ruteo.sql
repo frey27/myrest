@@ -26,6 +26,11 @@ CREATE POLICY estaciones_propia_sede ON estaciones
   WITH CHECK (sede_id = NULLIF(current_setting('app.sede_id', true), '')::uuid);
 REVOKE ALL ON estaciones FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE ON estaciones TO myrest_app;
+-- myrest_worker también lee estaciones (nunca escribe aquí): al aplicar
+-- pedido.confirmado (ticket 36) resuelve la estación de cada línea,
+-- llamando resolverEstacion con withSede (fija app.sede_id igual que una
+-- sesión de app) — la política de arriba ya lo cubre, solo falta el grant.
+GRANT SELECT ON estaciones TO myrest_worker;
 
 -- Tabla de ruteo: resuelve a qué estación va una línea por producto,
 -- categoría, si es un acompañamiento (no el producto principal) y canal.
@@ -52,3 +57,4 @@ CREATE POLICY rutas_cocina_propia_sede ON rutas_cocina
   WITH CHECK (sede_id = NULLIF(current_setting('app.sede_id', true), '')::uuid);
 REVOKE ALL ON rutas_cocina FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE ON rutas_cocina TO myrest_app;
+GRANT SELECT ON rutas_cocina TO myrest_worker;
