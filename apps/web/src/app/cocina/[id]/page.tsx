@@ -7,9 +7,12 @@ import {
   listarItemsDeEstacion,
   tomarItem,
   marcarListo,
+  listarMotivosIncidencia,
+  devolverItem,
   ApiError,
   type EstacionResumen,
   type ItemCocinaResumen,
+  type MotivoIncidenciaResumen,
 } from '../../../lib/api';
 
 function reproducirAviso(): void {
@@ -41,12 +44,15 @@ export default function PantallaDeEstacionPagina(): React.ReactElement | null {
   const idEstacion = params.id;
   const [estacion, setEstacion] = useState<EstacionResumen | null>(null);
   const [items, setItems] = useState<ItemCocinaResumen[]>([]);
+  const [motivos, setMotivos] = useState<MotivoIncidenciaResumen[]>([]);
   const [pines, setPines] = useState<Record<string, string>>({});
   const [errores, setErrores] = useState<Record<string, string>>({});
+  const [devolviendo, setDevolviendo] = useState<Record<string, string>>({});
   const idsConocidosRef = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     listarEstaciones().then((estaciones) => setEstacion(estaciones.find((e) => e.id === idEstacion) ?? null));
+    listarMotivosIncidencia().then(setMotivos);
   }, [idEstacion]);
 
   async function refrescar(): Promise<void> {
@@ -92,6 +98,14 @@ export default function PantallaDeEstacionPagina(): React.ReactElement | null {
     } catch (error) {
       setErrores((actuales) => ({ ...actuales, [idItem]: error instanceof ApiError ? error.message : 'no se pudo marcar listo' }));
     }
+  }
+
+  async function devolver(idItem: string): Promise<void> {
+    const idMotivo = devolviendo[idItem];
+    if (!idMotivo) return;
+    await devolverItem(idItem, idMotivo);
+    setDevolviendo((actuales) => ({ ...actuales, [idItem]: '' }));
+    await refrescar();
   }
 
   if (!estacion) return null;
@@ -148,6 +162,30 @@ export default function PantallaDeEstacionPagina(): React.ReactElement | null {
                     style={{ background: 'rgba(0,0,0,0.25)', border: 'none', color: '#fff', borderRadius: 8, padding: '10px 14px', minHeight: 44, cursor: 'pointer' }}
                   >
                     Marcar listo
+                  </button>
+                </>
+              )}
+
+              {item.estado === 'listo' && (
+                <>
+                  <select
+                    value={devolviendo[item.id] ?? ''}
+                    onChange={(e) => setDevolviendo((actuales) => ({ ...actuales, [item.id]: e.target.value }))}
+                    style={{ padding: '10px 12px', borderRadius: 8, border: 'none', fontSize: 14 }}
+                  >
+                    <option value="">Motivo de devolución...</option>
+                    {motivos.map((motivo) => (
+                      <option key={motivo.id} value={motivo.id}>
+                        {motivo.texto}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    disabled={!devolviendo[item.id]}
+                    onClick={() => void devolver(item.id)}
+                    style={{ background: 'rgba(0,0,0,0.25)', border: 'none', color: '#fff', borderRadius: 8, padding: '10px 14px', minHeight: 44, cursor: 'pointer' }}
+                  >
+                    Devolver
                   </button>
                 </>
               )}

@@ -5,7 +5,15 @@ import { appendToOutbox } from '@myrest/outbox';
 import { consumeOnce } from '@myrest/idempotency';
 import { obtenerProductoEspejoCocina } from './espejoProductos.js';
 import { resolverEstacion } from './ruteo.js';
-import { itemCocinaEnPreparacion, contenidoItemCocinaEnPreparacion, itemCocinaListo, contenidoItemCocinaListo } from './eventos.js';
+import { obtenerMotivoIncidencia } from './motivos.js';
+import {
+  itemCocinaEnPreparacion,
+  contenidoItemCocinaEnPreparacion,
+  itemCocinaListo,
+  contenidoItemCocinaListo,
+  itemCocinaDevuelto,
+  contenidoItemCocinaDevuelto,
+} from './eventos.js';
 
 export class ItemCocinaInvalidoError extends Error {}
 
@@ -252,6 +260,45 @@ export async function marcarListo(pool: Pool, datos: { sedeId: string; idItem: s
         id_estacion: item.id_estacion,
         listo_por: datos.idUsuario,
         minutos_preparacion: minutosPreparacion,
+      }),
+    });
+  });
+}
+
+/**
+ * Despacho devuelve un ítem ya "listo" a su estación de origen, con un
+ * motivo del catálogo (ticket 39): vuelve a "nuevo" (se rehace desde cero,
+ * no sigue atribuido a quien lo preparó la primera vez) y publica
+ * `item_cocina.devuelto`. El motivo se resuelve ANTES de abrir la
+ * transacción de escritura, mismo criterio que `aplicarPedidoConfirmado`
+ * (evita pedir una segunda conexión del pool mientras hay una reservada).
+ */
+export async function devolverItem(pool: Pool, datos: { sedeId: string; idItem: string; idMotivo: string; idUsuario: string }): Promise<void> {
+  const motivo = await obtenerMotivoIncidencia(pool, { sedeId: datos.sedeId, id: datos.idMotivo });
+  if (!motivo) throw new ItemCocinaInvalidoError('el motivo de incidencia no existe en esta sede o no está activo');
+
+  await withSede(pool, datos.sedeId, async (client) => {
+    const { rows } = await client.query<{ id_pedido: string }>(
+      "UPDATE items_cocina SET estado = 'nuevo', tomado_por = NULL, tomado_en = NULL, listo_por = NULL, listo_en = NULL WHERE id = $1 AND estado = 'listo' RETURNING id_pedido",
+      [datos.idItem],
+    );
+    const item = rows[0];
+    if (!item) throw new ItemCocinaInvalidoError('el ítem no existe en esta sede o no está "listo"');
+
+    await appendToOutbox(client, {
+      id_evento: randomUUID(),
+      id_local: datos.sedeId,
+      tipo: itemCocinaDevuelto.tipo,
+      version: itemCocinaDevuelto.version,
+      ocurrido_en: new Date().toISOString(),
+      id_entidad: datos.idItem,
+      id_correlacion: randomUUID(),
+      actor: datos.idUsuario,
+      contenido: contenidoItemCocinaDevuelto.parse({
+        id_item: datos.idItem,
+        id_pedido: item.id_pedido,
+        motivo: motivo.texto,
+        devuelto_por: datos.idUsuario,
       }),
     });
   });

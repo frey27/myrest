@@ -8,7 +8,8 @@ import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } fro
 import { crearEstacion } from './estaciones.js';
 import { definirRuta } from './ruteo.js';
 import { aplicarProductoCreadoOActualizado } from './espejoProductos.js';
-import { aplicarPedidoConfirmado, listarItemsDeEstacion, tomarItem, marcarListo, ItemCocinaSinRutaError, ItemCocinaInvalidoError } from './items.js';
+import { aplicarPedidoConfirmado, listarItemsDeEstacion, tomarItem, marcarListo, devolverItem, ItemCocinaSinRutaError, ItemCocinaInvalidoError } from './items.js';
+import { crearMotivoIncidencia } from './motivos.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
 const dbPkgDir = path.join(import.meta.dirname, '..', '..', '..', 'packages', 'db');
@@ -246,4 +247,54 @@ test('marcar listo exige que el ítem esté "en preparación"; calcula el tiempo
   assert.equal(rows[0]?.actor, idCocinero);
   assert.equal(rows[0]?.contenido.listo_por, idCocinero);
   assert.ok(rows[0]!.contenido.minutos_preparacion >= 0);
+});
+
+test('despacho devuelve un ítem "listo" a su estación: vuelve a "nuevo" y publica item_cocina.devuelto', async () => {
+  const sedeId = randomUUID();
+  const idCocinero = randomUUID();
+  const idDespacho = randomUUID();
+  const { idEstacion, idItem } = await crearPedidoConfirmadoDePrueba(sedeId);
+  const { id: idMotivo } = await crearMotivoIncidencia(appPool, { sedeId, texto: 'Pollo frío' });
+
+  await tomarItem(appPool, { sedeId, idItem, idUsuario: idCocinero });
+  await marcarListo(appPool, { sedeId, idItem, idUsuario: idCocinero });
+
+  await devolverItem(appPool, { sedeId, idItem, idMotivo, idUsuario: idDespacho });
+
+  const [item] = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
+  assert.equal(item?.estado, 'nuevo'); // deja de contar como "listo"
+
+  const { rows } = await workerPool.query<{ actor: string; contenido: { motivo: string; devuelto_por: string } }>(
+    "SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'item_cocina.devuelto' AND id_entidad = $1",
+    [idItem],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.actor, idDespacho);
+  assert.equal(rows[0]?.contenido.motivo, 'Pollo frío');
+  assert.equal(rows[0]?.contenido.devuelto_por, idDespacho);
+});
+
+test('devolver un ítem que no está "listo" se rechaza', async () => {
+  const sedeId = randomUUID();
+  const { idItem } = await crearPedidoConfirmadoDePrueba(sedeId);
+  const { id: idMotivo } = await crearMotivoIncidencia(appPool, { sedeId, texto: 'Demora' });
+
+  await assert.rejects(
+    () => devolverItem(appPool, { sedeId, idItem, idMotivo, idUsuario: randomUUID() }),
+    ItemCocinaInvalidoError,
+  );
+});
+
+test('devolver un ítem con un motivo que no existe en la sede se rechaza', async () => {
+  const sedeId = randomUUID();
+  const idCocinero = randomUUID();
+  const { idItem } = await crearPedidoConfirmadoDePrueba(sedeId);
+
+  await tomarItem(appPool, { sedeId, idItem, idUsuario: idCocinero });
+  await marcarListo(appPool, { sedeId, idItem, idUsuario: idCocinero });
+
+  await assert.rejects(
+    () => devolverItem(appPool, { sedeId, idItem, idMotivo: randomUUID(), idUsuario: randomUUID() }),
+    ItemCocinaInvalidoError,
+  );
 });

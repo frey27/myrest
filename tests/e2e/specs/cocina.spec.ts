@@ -14,6 +14,7 @@ const semilla = JSON.parse(readFileSync(ARCHIVO_SEMILLA, 'utf8')) as {
   idEstacion: string;
   idTerminal: string;
   pin: string;
+  idMotivo: string;
 };
 
 const workerPool = createPool({
@@ -66,6 +67,13 @@ test.describe('tomar y marcar listo', () => {
     await page.getByPlaceholder('PIN').fill(semilla.pin);
     await page.getByRole('button', { name: 'Marcar listo' }).click();
     await expect(page.getByText('listo')).toBeVisible();
+
+    // Despacho encuentra un problema y lo devuelve a su estación con un
+    // motivo del catálogo (ticket 39): vuelve a "nuevo", listo para
+    // rehacerse.
+    await page.getByRole('combobox').selectOption({ label: 'Pollo frío' });
+    await page.getByRole('button', { name: 'Devolver' }).click();
+    await expect(page.locator('[data-testid="item-cocina"][data-estado="nuevo"]')).toBeVisible();
   });
 });
 
@@ -78,5 +86,7 @@ test('confirmar un pedido en caja lo muestra en la pantalla de la estación corr
   await relevarPedidosConfirmados();
 
   await page.goto(`/cocina/${semilla.idEstacion}`);
-  await expect(page.locator('[data-testid="item-cocina"][data-estado="nuevo"]').getByText('1 pollo × 1')).toBeVisible();
+  // .last(): orden por creado_en, y la prueba anterior del mismo archivo
+  // deja su propio ítem "nuevo" (devuelto desde despacho) en esta estación.
+  await expect(page.locator('[data-testid="item-cocina"][data-estado="nuevo"]').last().getByText('1 pollo × 1')).toBeVisible();
 });

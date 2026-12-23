@@ -22,7 +22,15 @@ export {
   contenidoItemCocinaEnPreparacion,
   itemCocinaListo,
   contenidoItemCocinaListo,
+  itemCocinaDevuelto,
+  contenidoItemCocinaDevuelto,
 } from './eventos.js';
+export {
+  crearMotivoIncidencia,
+  listarMotivosIncidencia,
+  obtenerMotivoIncidencia,
+  type MotivoIncidencia,
+} from './motivos.js';
 export {
   aplicarProductoCreadoOActualizado,
   obtenerProductoEspejoCocina,
@@ -35,6 +43,7 @@ export {
   listarItemsDeEstacion,
   tomarItem,
   marcarListo,
+  devolverItem,
   ItemCocinaSinRutaError,
   ItemCocinaInvalidoError,
   type EventoPedidoConfirmado,

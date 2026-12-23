@@ -13,7 +13,15 @@ import {
 } from '@myrest/identidad';
 import { actualizarProducto, marcarAgotado, reponerProducto, listarProductos, ProductoInvalidoError } from '@myrest/carta';
 import { crearPedido, agregarItem, confirmarPedido, modificarPedido, cancelarPedido, PedidoInvalidoError, ProductoAgotadoError } from '@myrest/pedidos';
-import { listarEstaciones, listarItemsDeEstacion, tomarItem, marcarListo, ItemCocinaInvalidoError } from '@myrest/cocina';
+import {
+  listarEstaciones,
+  listarItemsDeEstacion,
+  tomarItem,
+  marcarListo,
+  devolverItem,
+  listarMotivosIncidencia,
+  ItemCocinaInvalidoError,
+} from '@myrest/cocina';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -183,6 +191,23 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
       // no es una autorización de encargado, es la propia identidad).
       await iniciarSesionConPin(pool, { sedeId: request.sedeId, idTerminal, idUsuario: request.idUsuario, pin: request.body.pin });
       await marcarListo(pool, { sedeId: request.sedeId, idItem: request.params.id, idUsuario: request.idUsuario });
+      return reply.code(204).send();
+    } catch (error) {
+      const codigo = codigoDeError(error);
+      if (!codigo) throw error;
+      return reply.code(codigo).send({ error: mensajeDeError(error) });
+    }
+  });
+
+  app.get('/cocina/motivos', async (request, reply) => {
+    const motivos = await listarMotivosIncidencia(pool, request.sedeId);
+    return reply.code(200).send(motivos);
+  });
+
+  app.post<{ Params: { id: string }; Body: { idMotivo: string } }>('/cocina/items/:id/devolver', async (request, reply) => {
+    try {
+      await exigirPermiso(request, 'preparar_cocina');
+      await devolverItem(pool, { sedeId: request.sedeId, idItem: request.params.id, idMotivo: request.body.idMotivo, idUsuario: request.idUsuario });
       return reply.code(204).send();
     } catch (error) {
       const codigo = codigoDeError(error);

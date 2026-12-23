@@ -8,7 +8,7 @@ import { createPool, runMigrations, ensurePostgres, withSede, type EphemeralPost
 import { crearUsuario, crearRol, asignarPin, autorizarTerminal } from '@myrest/identidad';
 import { crearCategoria as crearCategoriaCarta, crearProducto as crearProductoCarta } from '@myrest/carta';
 import { aplicarProductoCreado } from '@myrest/pedidos';
-import { crearEstacion, definirRuta, aplicarProductoCreadoOActualizado, aplicarPedidoConfirmado } from '@myrest/cocina';
+import { crearEstacion, definirRuta, aplicarProductoCreadoOActualizado, aplicarPedidoConfirmado, crearMotivoIncidencia, marcarListo } from '@myrest/cocina';
 import { crearServidorApi } from './servidor.js';
 import type { FastifyInstance } from 'fastify';
 
@@ -530,6 +530,45 @@ test('tomar o marcar listo un ítem de cocina sin el permiso "preparar_cocina" s
     payload: { pin: '1234' },
   });
   assert.equal(listo.statusCode, 403);
+});
+
+test('devolver un ítem de cocina por HTTP, con motivo del catálogo', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+  const idCategoria = randomUUID();
+  const idPollo = randomUUID();
+
+  const { id: horno } = await crearEstacion(appPool, { sedeId, nombre: 'Horno' });
+  await definirRuta(appPool, { sedeId, idUsuario, idEstacion: horno, idProducto: idPollo });
+  await aplicarProductoCreadoOActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idPollo, nombre: '1 pollo', id_categoria: idCategoria },
+  });
+  await aplicarPedidoConfirmado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_pedido: randomUUID(), canal: 'salon', items: [{ id_producto: idPollo, cantidad: 1 }] },
+  });
+  const [item] = await app.inject({ method: 'GET', url: `/cocina/estaciones/${horno}/items`, headers }).then((r) => r.json());
+  await app.inject({ method: 'POST', url: `/cocina/items/${item.id}/tomar`, headers });
+
+  const { id: idMotivo } = await crearMotivoIncidencia(appPool, { sedeId, texto: 'Pollo frío' });
+
+  const motivos = await app.inject({ method: 'GET', url: '/cocina/motivos', headers });
+  assert.equal(motivos.statusCode, 200);
+  assert.equal(motivos.json()[0].texto, 'Pollo frío');
+
+  // sin autorizarTerminal/PIN en esta prueba: marcar listo directamente por
+  // el módulo, solo para dejar el ítem en el estado que devolverItem exige.
+  await marcarListo(appPool, { sedeId, idItem: item.id, idUsuario });
+
+  const devolver = await app.inject({ method: 'POST', url: `/cocina/items/${item.id}/devolver`, headers, payload: { idMotivo } });
+  assert.equal(devolver.statusCode, 204);
+
+  const itemsFinal = await app.inject({ method: 'GET', url: `/cocina/estaciones/${horno}/items`, headers });
+  assert.equal(itemsFinal.json()[0].estado, 'nuevo');
 });
 
 test('listar usuarios por HTTP solo necesita x-sede-id (pantalla "quién soy")', async () => {

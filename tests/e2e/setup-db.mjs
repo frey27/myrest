@@ -15,7 +15,7 @@ import { crearRol, crearUsuario, asignarPin, autorizarTerminal } from '@myrest/i
 import { crearCategoria, crearProducto } from '@myrest/carta';
 import { consultarPorSede } from '@myrest/outbox';
 import { aplicarProductoCreado } from '@myrest/pedidos';
-import { crearEstacion, definirRuta, aplicarProductoCreadoOActualizado } from '@myrest/cocina';
+import { crearEstacion, definirRuta, aplicarProductoCreadoOActualizado, crearMotivoIncidencia } from '@myrest/cocina';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..', '..');
@@ -58,6 +58,8 @@ const idTerminal = randomUUID();
 await asignarPin(appPool, { sedeId, idUsuario, pin: PIN });
 await autorizarTerminal(appPool, { sedeId, idTerminal });
 
+const { id: idMotivo } = await crearMotivoIncidencia(appPool, { sedeId, texto: 'Pollo frío' });
+
 // Sin un consumidor real de Pub/Sub todavía (pendiente conocido, ver
 // bitácora), Pedidos/Cocina nunca se enteran de los productos que Carta
 // publica — sin este relevo manual del evento real, `agregarItem`
@@ -87,6 +89,7 @@ writeFileSync(
     idEstacion,
     idTerminal,
     pin: PIN,
+    idMotivo,
     apiPort: 3101,
     webPort: 3100,
     apiBaseUrl: 'http://localhost:3101',

@@ -94,6 +94,20 @@ export async function marcarListo(idItem: string, pin: string): Promise<void> {
   await apiFetch(`/cocina/items/${idItem}/listo`, { method: 'POST', body: JSON.stringify({ pin }) });
 }
 
+export interface MotivoIncidenciaResumen {
+  id: string;
+  texto: string;
+}
+
+export async function listarMotivosIncidencia(): Promise<MotivoIncidenciaResumen[]> {
+  const respuesta = await apiFetch('/cocina/motivos');
+  return respuesta.json();
+}
+
+export async function devolverItem(idItem: string, idMotivo: string): Promise<void> {
+  await apiFetch(`/cocina/items/${idItem}/devolver`, { method: 'POST', body: JSON.stringify({ idMotivo }) });
+}
+
 export async function marcarAgotado(id: string): Promise<void> {
   await apiFetch(`/productos/${id}/agotado`, { method: 'POST', body: JSON.stringify({}) });
 }

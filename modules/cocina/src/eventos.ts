@@ -63,6 +63,29 @@ export const itemCocinaEnPreparacion = defineEvent({
   },
 });
 
+export const contenidoItemCocinaDevuelto = z.object({
+  id_item: z.string().uuid(),
+  id_pedido: z.string().uuid(),
+  motivo: z.string().min(1),
+  devuelto_por: z.string().uuid(),
+});
+
+/** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Cocina). */
+export const itemCocinaDevuelto = defineEvent({
+  tipo: 'item_cocina.devuelto',
+  version: 1,
+  contenido: contenidoItemCocinaDevuelto,
+  ejemplo: {
+    ...basePayload,
+    contenido: {
+      id_item: '77777777-7777-4777-8777-777777777777',
+      id_pedido: '99999999-9999-4999-8999-999999999999',
+      motivo: 'Pollo frío',
+      devuelto_por: '44444444-4444-4444-8444-444444444444',
+    },
+  },
+});
+
 export const contenidoItemCocinaListo = z.object({
   id_item: z.string().uuid(),
   id_pedido: z.string().uuid(),

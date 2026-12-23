@@ -11,12 +11,12 @@ La reacción de Pedidos a este evento (un pedido ya dado por "listo" vuelve a no
 - 38
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] Despacho devuelve un ítem a su estación con un motivo del catálogo de incidencias
-- [ ] El ítem devuelto deja de contar como "listo" en la pantalla de su estación
-- [ ] La devolución queda registrada con responsable y hora
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] Despacho devuelve un ítem a su estación con un motivo del catálogo de incidencias
+- [x] El ítem devuelto deja de contar como "listo" en la pantalla de su estación
+- [x] La devolución queda registrada con responsable y hora
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita
