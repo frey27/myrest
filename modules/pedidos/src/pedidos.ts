@@ -4,6 +4,7 @@ import { withSede } from '@myrest/db';
 import { appendToOutbox } from '@myrest/outbox';
 import {
   pedidoCreado,
+  contenidoPedidoCreado,
   pedidoConfirmado,
   contenidoPedidoConfirmado,
   pedidoModificado,
@@ -35,6 +36,10 @@ export interface DatosNuevoPedido {
 
 function esViolacionDeUnicidad(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === '23505';
+}
+
+function esViolacionDeCheck(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === '23514';
 }
 
 /** Abre un pedido por canal; publica `pedido.creado`. Idempotente por `claveIdempotencia`. */
@@ -101,13 +106,13 @@ export async function crearPedido(pool: Pool, datos: DatosNuevoPedido): Promise<
       id_entidad: id,
       id_correlacion: randomUUID(),
       actor: datos.idUsuario,
-      contenido: {
+      contenido: contenidoPedidoCreado.parse({
         id_pedido: id,
         canal: datos.canal,
         mesa: datos.mesa,
         id_cliente: datos.idCliente,
         id_usuario: datos.idUsuario,
-      },
+      }),
     });
 
     return { id, numero };
@@ -143,11 +148,16 @@ export async function agregarItem(
     }
 
     const id = randomUUID();
-    await client.query(
-      `INSERT INTO pedido_items (id, sede_id, pedido_id, id_producto, nombre, precio, cantidad, nota)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [id, datos.sedeId, datos.pedidoId, datos.idProducto, producto.nombre, producto.precio, datos.cantidad, datos.nota ?? null],
-    );
+    try {
+      await client.query(
+        `INSERT INTO pedido_items (id, sede_id, pedido_id, id_producto, nombre, precio, cantidad, nota)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [id, datos.sedeId, datos.pedidoId, datos.idProducto, producto.nombre, producto.precio, datos.cantidad, datos.nota ?? null],
+      );
+    } catch (error) {
+      if (esViolacionDeCheck(error)) throw new PedidoInvalidoError('la cantidad debe ser mayor a cero');
+      throw error;
+    }
     return { id };
   });
 }

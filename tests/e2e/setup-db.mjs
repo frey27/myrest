@@ -46,8 +46,8 @@ await withSede(appPool, sedeId, (client) =>
 const { id: idRol } = await crearRol(appPool, { sedeId, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido'] });
 const { id: idUsuario } = await crearUsuario(appPool, { sedeId, alias: 'Mozo e2e', idProveedorIdentidad: 'e2e', idRol });
 const { id: idCategoria } = await crearCategoria(appPool, { sedeId, nombre: 'Pollo a la brasa' });
-const { id: idProducto } = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
-await crearProducto(appPool, { sedeId, nombre: 'Gaseosa 1.5L', precio: 1000, idCategoria });
+const { id: idProducto } = await crearProducto(appPool, { sedeId, idUsuario, nombre: '1 pollo', precio: 7100, idCategoria });
+await crearProducto(appPool, { sedeId, idUsuario, nombre: 'Gaseosa 1.5L', precio: 1000, idCategoria });
 
 // Sin un consumidor real de Pub/Sub todavía (pendiente conocido, ver
 // bitácora), Pedidos nunca se entera de los productos que Carta publica —

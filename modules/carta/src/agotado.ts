@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { withSede } from '@myrest/db';
 import { appendToOutbox } from '@myrest/outbox';
-import { productoAgotado, productoRepuesto } from './eventos.js';
+import { productoAgotado, contenidoProductoAgotado, productoRepuesto, contenidoProductoRepuesto } from './eventos.js';
 
 export interface DatosMarcarAgotado {
   sedeId: string;
@@ -32,8 +32,8 @@ export async function marcarAgotado(pool: Pool, datos: DatosMarcarAgotado): Prom
       ocurrido_en: new Date().toISOString(),
       id_entidad: datos.id,
       id_correlacion: randomUUID(),
-      actor: 'sistema-carta',
-      contenido: { id_producto: datos.id, marcado_por: datos.marcadoPor, hasta: datos.horaReposicion },
+      actor: datos.marcadoPor,
+      contenido: contenidoProductoAgotado.parse({ id_producto: datos.id, marcado_por: datos.marcadoPor, hasta: datos.horaReposicion }),
     });
   });
 }
@@ -55,8 +55,8 @@ export async function reponerProducto(pool: Pool, datos: { sedeId: string; id: s
       ocurrido_en: new Date().toISOString(),
       id_entidad: datos.id,
       id_correlacion: randomUUID(),
-      actor: 'sistema-carta',
-      contenido: { id_producto: datos.id, marcado_por: datos.marcadoPor },
+      actor: datos.marcadoPor,
+      contenido: contenidoProductoRepuesto.parse({ id_producto: datos.id, marcado_por: datos.marcadoPor }),
     });
   });
 }

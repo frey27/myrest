@@ -77,7 +77,7 @@ async function productoExiste(pool: Pool, datos: { sedeId: string; idCategoria: 
  */
 export async function confirmarImportacionCsv(
   pool: Pool,
-  datos: { sedeId: string; contenidoCsv: string },
+  datos: { sedeId: string; idUsuario: string; contenidoCsv: string },
 ): Promise<{ categoriasCreadas: number; productosCreados: number }> {
   const filas = previsualizarImportacionCsv(datos.contenidoCsv);
   const invalidas = filas.filter((fila): fila is FilaConError => fila.estado === 'error');
@@ -101,7 +101,7 @@ export async function confirmarImportacionCsv(
 
     if (await productoExiste(pool, { sedeId: datos.sedeId, idCategoria, nombre: fila.producto })) continue;
 
-    await crearProducto(pool, { sedeId: datos.sedeId, nombre: fila.producto, precio: fila.precio, idCategoria });
+    await crearProducto(pool, { sedeId: datos.sedeId, idUsuario: datos.idUsuario, nombre: fila.producto, precio: fila.precio, idCategoria });
     productosCreados += 1;
   }
 

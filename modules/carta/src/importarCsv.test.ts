@@ -61,7 +61,7 @@ test('un CSV con una fila errónea no carga ningún producto y dice cuál es la 
   assert.equal(filas[1]?.fila, 3);
 
   await assert.rejects(
-    () => confirmarImportacionCsv(appPool, { sedeId, contenidoCsv: csvConError }),
+    () => confirmarImportacionCsv(appPool, { idUsuario: randomUUID(), sedeId, contenidoCsv: csvConError }),
     (error: unknown) => {
       assert.ok(error instanceof ImportacionCsvInvalidaError);
       assert.equal(error.filas.length, 1);
@@ -77,7 +77,7 @@ test('un CSV con una fila errónea no carga ningún producto y dice cuál es la 
 test('confirmar con todas las filas válidas crea las categorías y productos nuevos', async () => {
   const sedeId = randomUUID();
 
-  const resultado = await confirmarImportacionCsv(appPool, { sedeId, contenidoCsv: csvValido });
+  const resultado = await confirmarImportacionCsv(appPool, { idUsuario: randomUUID(), sedeId, contenidoCsv: csvValido });
 
   assert.equal(resultado.categoriasCreadas, 2); // Pollo a la brasa, Bebidas
   assert.equal(resultado.productosCreados, 3);
@@ -89,8 +89,8 @@ test('confirmar con todas las filas válidas crea las categorías y productos nu
 test('repetir la misma importación no duplica categorías ni productos', async () => {
   const sedeId = randomUUID();
 
-  await confirmarImportacionCsv(appPool, { sedeId, contenidoCsv: csvValido });
-  const segunda = await confirmarImportacionCsv(appPool, { sedeId, contenidoCsv: csvValido });
+  await confirmarImportacionCsv(appPool, { idUsuario: randomUUID(), sedeId, contenidoCsv: csvValido });
+  const segunda = await confirmarImportacionCsv(appPool, { idUsuario: randomUUID(), sedeId, contenidoCsv: csvValido });
 
   assert.equal(segunda.categoriasCreadas, 0);
   assert.equal(segunda.productosCreados, 0);

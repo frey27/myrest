@@ -56,7 +56,7 @@ Publica cuatro eventos sobre productos y su disponibilidad. Los precios y nombre
 | Evento (v1) | Se publica cuando | Datos propios | Lo reciben y qué hacen |
 |---|---|---|---|
 | `producto.creado` | Se agrega un producto a la carta de una sede. | `id_producto`, `nombre`, `id_categoria`, `precio`, `afecta_igv`, `activo` | Cocina: lo deja disponible para asignarle estación. Facturación: guarda su tratamiento de impuesto. |
-| `producto.actualizado` | Cambia nombre, precio, categoría, impuesto o se activa o desactiva. | `id_producto`, campos nuevos, `precio_anterior?` | Pedidos: usa el precio nuevo desde ese momento, sin tocar pedidos abiertos. Cocina: refresca el nombre en pantalla. |
+| `producto.actualizado` | Cambia nombre, precio, categoría, impuesto o se activa o desactiva. | `id_producto`, campos nuevos, `precio_anterior?`, `afecta_igv_anterior?` | Pedidos: usa el precio nuevo desde ese momento, sin tocar pedidos abiertos. Cocina: refresca el nombre en pantalla. |
 | `producto.agotado` | Alguien marca un producto como agotado. | `id_producto`, `marcado_por`, `hasta?` (hora de reposición) | Pedidos: bloquea agregarlo al pedido. Tiempo real: avisa a las cajas abiertas. |
 | `producto.repuesto` | Se vuelve a habilitar un producto agotado. | `id_producto`, `marcado_por` | Pedidos: permite venderlo otra vez. Tiempo real: avisa a las cajas abiertas. |
 

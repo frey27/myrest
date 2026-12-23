@@ -118,7 +118,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
       try {
         await exigirPermiso(request, 'editar_carta');
         const { nombre, precio, idCategoria, afectaIgv } = request.body;
-        await actualizarProducto(pool, { sedeId: request.sedeId, id: request.params.id, nombre, precio, idCategoria, afectaIgv });
+        await actualizarProducto(pool, { sedeId: request.sedeId, idUsuario: request.idUsuario, id: request.params.id, nombre, precio, idCategoria, afectaIgv });
         return reply.code(204).send();
       } catch (error) {
         const codigo = codigoDeError(error);

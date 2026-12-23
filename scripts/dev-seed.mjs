@@ -61,8 +61,10 @@ if (existente.length > 0) {
   );
 
   const { id: idRol } = await crearRol(appPool, { sedeId: SEDE_ID, nombre: 'cajero', permisos: ['editar_carta', 'tomar_pedido'] });
+  let idUsuarioSemilla;
   for (const alias of ['Mozo 1', 'Cajera']) {
-    await crearUsuario(appPool, { sedeId: SEDE_ID, alias, idProveedorIdentidad: `dev-seed-${alias}`, idRol });
+    const { id } = await crearUsuario(appPool, { sedeId: SEDE_ID, alias, idProveedorIdentidad: `dev-seed-${alias}`, idRol });
+    idUsuarioSemilla ??= id;
   }
 
   const { id: idCategoria } = await crearCategoria(appPool, { sedeId: SEDE_ID, nombre: 'Pollo a la brasa' });
@@ -73,7 +75,7 @@ if (existente.length > 0) {
     { nombre: 'Gaseosa 1.5L', precio: 1000 },
   ];
   for (const producto of productos) {
-    await crearProducto(appPool, { sedeId: SEDE_ID, idCategoria, ...producto });
+    await crearProducto(appPool, { sedeId: SEDE_ID, idUsuario: idUsuarioSemilla, idCategoria, ...producto });
   }
 
   // Sin un consumidor real de Pub/Sub todavía (pendiente conocido, ver

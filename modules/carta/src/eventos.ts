@@ -45,6 +45,7 @@ export const contenidoProductoActualizado = z.object({
   afecta_igv: z.boolean(),
   activo: z.boolean(),
   precio_anterior: z.number().int().nonnegative().optional(),
+  afecta_igv_anterior: z.boolean().optional(),
 });
 
 /** Ficha del catálogo (docs/referencia/04-catalogo-de-eventos.md, Carta). */

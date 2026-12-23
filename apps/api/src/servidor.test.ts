@@ -257,7 +257,7 @@ test('editar el precio de un producto por HTTP', async () => {
   const { crearProducto, listarCategorias, crearCategoria } = await import('@myrest/carta');
   await crearCategoria(appPool, { sedeId, nombre: 'Pollo a la brasa' });
   const [categoria] = await listarCategorias(appPool, sedeId);
-  const { id: idProductoCarta } = await crearProducto(appPool, {
+  const { id: idProductoCarta } = await crearProducto(appPool, { idUsuario: randomUUID(),
     sedeId,
     nombre: '1 pollo',
     precio: 7100,
@@ -273,6 +273,12 @@ test('editar el precio de un producto por HTTP', async () => {
   });
 
   assert.equal(respuesta.statusCode, 204);
+
+  const { rows } = await workerPool.query<{ actor: string }>(
+    "SELECT actor FROM outbox_eventos WHERE tipo = 'producto.actualizado' AND id_entidad = $1",
+    [idProductoCarta],
+  );
+  assert.equal(rows[0]?.actor, idUsuario); // responsable real de la sesión, no un valor genérico
 });
 
 test('marcar agotado y reponer un producto por HTTP', async () => {
@@ -283,7 +289,7 @@ test('marcar agotado y reponer un producto por HTTP', async () => {
   const { crearProducto, crearCategoria, listarCategorias } = await import('@myrest/carta');
   await crearCategoria(appPool, { sedeId, nombre: 'Pollo a la brasa' });
   const [categoria] = await listarCategorias(appPool, sedeId);
-  const { id: idProductoCarta } = await crearProducto(appPool, {
+  const { id: idProductoCarta } = await crearProducto(appPool, { idUsuario: randomUUID(),
     sedeId,
     nombre: '1 pollo',
     precio: 7100,
@@ -303,8 +309,8 @@ test('listar productos por HTTP, con búsqueda', async () => {
   const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
 
   const { id: idCategoria } = await crearCategoriaCarta(appPool, { sedeId, nombre: 'Pollo a la brasa' });
-  await crearProductoCarta(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
-  await crearProductoCarta(appPool, { sedeId, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
+  await crearProductoCarta(appPool, { sedeId, idUsuario, nombre: '1 pollo', precio: 7100, idCategoria });
+  await crearProductoCarta(appPool, { sedeId, idUsuario, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
 
   const todos = await app.inject({ method: 'GET', url: '/productos', headers });
   assert.equal(todos.statusCode, 200);

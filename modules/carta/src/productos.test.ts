@@ -50,7 +50,7 @@ test('un producto no puede quedar asignado a una categoría de otra sede', async
   const categoriaDeB = await crearCategoriaDePrueba(sedeB);
 
   await assert.rejects(
-    () => crearProducto(appPool, { sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria: categoriaDeB }),
+    () => crearProducto(appPool, { idUsuario: randomUUID(), sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria: categoriaDeB }),
     ProductoInvalidoError,
   );
 });
@@ -60,11 +60,11 @@ test('un producto no puede llevar como acompañamiento un producto de otra sede'
   const sedeB = randomUUID();
   const categoriaA = await crearCategoriaDePrueba(sedeA);
   const categoriaB = await crearCategoriaDePrueba(sedeB);
-  const papasDeB = await crearProducto(appPool, { sedeId: sedeB, nombre: 'Papas fritas', precio: 1000, idCategoria: categoriaB });
+  const papasDeB = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId: sedeB, nombre: 'Papas fritas', precio: 1000, idCategoria: categoriaB });
 
   await assert.rejects(
     () =>
-      crearProducto(appPool, {
+      crearProducto(appPool, { idUsuario: randomUUID(),
         sedeId: sedeA,
         nombre: '1 pollo',
         precio: 7100,
@@ -80,11 +80,11 @@ test('un combo no puede llevar como componente un producto de otra sede', async 
   const sedeB = randomUUID();
   const categoriaA = await crearCategoriaDePrueba(sedeA);
   const categoriaB = await crearCategoriaDePrueba(sedeB);
-  const gaseosaDeB = await crearProducto(appPool, { sedeId: sedeB, nombre: 'Gaseosa', precio: 1000, idCategoria: categoriaB });
+  const gaseosaDeB = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId: sedeB, nombre: 'Gaseosa', precio: 1000, idCategoria: categoriaB });
 
   await assert.rejects(
     () =>
-      crearProducto(appPool, {
+      crearProducto(appPool, { idUsuario: randomUUID(),
         sedeId: sedeA,
         nombre: 'Combo',
         precio: 7700,
@@ -100,7 +100,7 @@ test('un producto de la sede A no aparece en la sede B', async () => {
   const sedeA = randomUUID();
   const sedeB = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeA);
-  const { id } = await crearProducto(appPool, { sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria });
+  const { id } = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria });
 
   assert.ok(await obtenerProducto(appPool, { sedeId: sedeA, id }));
   assert.equal(await obtenerProducto(appPool, { sedeId: sedeB, id }), undefined);
@@ -110,8 +110,8 @@ test('el código de producto se genera solo, secuencial por sede', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
 
-  const primero = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
-  const segundo = await crearProducto(appPool, { sedeId, nombre: '½ pollo', precio: 4100, idCategoria });
+  const primero = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  const segundo = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '½ pollo', precio: 4100, idCategoria });
 
   assert.equal(primero.codigo, 1);
   assert.equal(segundo.codigo, 2);
@@ -123,8 +123,8 @@ test('el código de producto es secuencial por sede, no global', async () => {
   const categoriaA = await crearCategoriaDePrueba(sedeA);
   const categoriaB = await crearCategoriaDePrueba(sedeB);
 
-  await crearProducto(appPool, { sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria: categoriaA });
-  const primeroDeB = await crearProducto(appPool, { sedeId: sedeB, nombre: '1 pollo', precio: 7100, idCategoria: categoriaB });
+  await crearProducto(appPool, { idUsuario: randomUUID(), sedeId: sedeA, nombre: '1 pollo', precio: 7100, idCategoria: categoriaA });
+  const primeroDeB = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId: sedeB, nombre: '1 pollo', precio: 7100, idCategoria: categoriaB });
 
   assert.equal(primeroDeB.codigo, 1);
 });
@@ -132,9 +132,9 @@ test('el código de producto es secuencial por sede, no global', async () => {
 test('cambiar el precio publica producto.actualizado con el precio anterior', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
-  const { id } = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  const { id } = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
 
-  await actualizarProducto(appPool, { sedeId, id, precio: 7500 });
+  await actualizarProducto(appPool, { idUsuario: randomUUID(), sedeId, id, precio: 7500 });
 
   const { rows } = await workerPool.query<{ contenido: { precio: number; precio_anterior?: number } }>(
     "SELECT contenido FROM outbox_eventos WHERE tipo = 'producto.actualizado' AND id_entidad = $1",
@@ -145,17 +145,64 @@ test('cambiar el precio publica producto.actualizado con el precio anterior', as
   assert.equal(rows[0]?.contenido.precio_anterior, 7100);
 });
 
+test('crearProducto y actualizarProducto publican sus eventos con el responsable real, no uno genérico', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  const idUsuarioCreador = randomUUID();
+  const { id } = await crearProducto(appPool, { idUsuario: idUsuarioCreador, sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+
+  const { rows: creadoRows } = await workerPool.query<{ actor: string }>(
+    "SELECT actor FROM outbox_eventos WHERE tipo = 'producto.creado' AND id_entidad = $1",
+    [id],
+  );
+  assert.equal(creadoRows[0]?.actor, idUsuarioCreador);
+
+  const idUsuarioEditor = randomUUID();
+  await actualizarProducto(appPool, { idUsuario: idUsuarioEditor, sedeId, id, precio: 7500 });
+
+  const { rows: actualizadoRows } = await workerPool.query<{ actor: string }>(
+    "SELECT actor FROM outbox_eventos WHERE tipo = 'producto.actualizado' AND id_entidad = $1",
+    [id],
+  );
+  assert.equal(actualizadoRows[0]?.actor, idUsuarioEditor);
+});
+
+test('cambiar el IGV publica producto.actualizado con afecta_igv_anterior', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+  const { id } = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria, afectaIgv: true });
+
+  await actualizarProducto(appPool, { idUsuario: randomUUID(), sedeId, id, afectaIgv: false });
+
+  const { rows } = await workerPool.query<{ contenido: { afecta_igv: boolean; afecta_igv_anterior?: boolean } }>(
+    "SELECT contenido FROM outbox_eventos WHERE tipo = 'producto.actualizado' AND id_entidad = $1",
+    [id],
+  );
+  assert.equal(rows[0]?.contenido.afecta_igv, false);
+  assert.equal(rows[0]?.contenido.afecta_igv_anterior, true);
+});
+
+test('un precio negativo se rechaza con un error de dominio, no un 500 crudo', async () => {
+  const sedeId = randomUUID();
+  const idCategoria = await crearCategoriaDePrueba(sedeId);
+
+  await assert.rejects(
+    () => crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: -100, idCategoria }),
+    ProductoInvalidoError,
+  );
+});
+
 test('dos ediciones concurrentes sobre campos distintos del mismo producto no se pisan entre sí', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
-  const { id } = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  const { id } = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
 
   // Si el SELECT-luego-UPDATE no se serializa por fila, cada edición puede
   // leer el estado anterior a la otra y sobrescribirla con su propia
   // instantánea (lost update): una de las dos ediciones desaparecería.
   await Promise.all([
-    actualizarProducto(appPool, { sedeId, id, nombre: '1 pollo entero' }),
-    actualizarProducto(appPool, { sedeId, id, precio: 7500 }),
+    actualizarProducto(appPool, { idUsuario: randomUUID(), sedeId, id, nombre: '1 pollo entero' }),
+    actualizarProducto(appPool, { idUsuario: randomUUID(), sedeId, id, precio: 7500 }),
   ]);
 
   const detalle = await obtenerProducto(appPool, { sedeId, id });
@@ -166,10 +213,10 @@ test('dos ediciones concurrentes sobre campos distintos del mismo producto no se
 test('un combo guarda sus componentes con la estación de cada uno', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
-  const pollo = await crearProducto(appPool, { sedeId, nombre: 'Pollo (horno)', precio: 7100, idCategoria, estacion: 'horno' });
-  const gaseosa = await crearProducto(appPool, { sedeId, nombre: 'Gaseosa (despacho)', precio: 1000, idCategoria, estacion: 'despacho' });
+  const pollo = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: 'Pollo (horno)', precio: 7100, idCategoria, estacion: 'horno' });
+  const gaseosa = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: 'Gaseosa (despacho)', precio: 1000, idCategoria, estacion: 'despacho' });
 
-  const combo = await crearProducto(appPool, {
+  const combo = await crearProducto(appPool, { idUsuario: randomUUID(),
     sedeId,
     nombre: 'Combo pollo + gaseosa',
     precio: 7700,
@@ -189,7 +236,7 @@ test('marcar un producto en oferta exige un descuento', async () => {
   const idCategoria = await crearCategoriaDePrueba(sedeId);
 
   await assert.rejects(
-    () => crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria, enOferta: true }),
+    () => crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria, enOferta: true }),
     ProductoInvalidoError,
   );
 });
@@ -200,7 +247,7 @@ test('un descuento de tipo porcentaje mayor a 100 se rechaza', async () => {
 
   await assert.rejects(
     () =>
-      crearProducto(appPool, {
+      crearProducto(appPool, { idUsuario: randomUUID(),
         sedeId,
         nombre: '1 pollo',
         precio: 7100,
@@ -216,7 +263,7 @@ test('en oferta con un descuento válido se guarda sin error', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
 
-  const { id } = await crearProducto(appPool, {
+  const { id } = await crearProducto(appPool, { idUsuario: randomUUID(),
     sedeId,
     nombre: '1 pollo',
     precio: 7100,
@@ -234,7 +281,7 @@ test('las variantes y los extras con costo quedan en listas separadas', async ()
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
 
-  const { id } = await crearProducto(appPool, {
+  const { id } = await crearProducto(appPool, { idUsuario: randomUUID(),
     sedeId,
     nombre: '1 pollo',
     precio: 7100,
@@ -251,9 +298,9 @@ test('las variantes y los extras con costo quedan en listas separadas', async ()
 test('los acompañamientos referencian otros productos de la misma sede', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
-  const papas = await crearProducto(appPool, { sedeId, nombre: 'Papas fritas', precio: 1000, idCategoria });
+  const papas = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: 'Papas fritas', precio: 1000, idCategoria });
 
-  const { id } = await crearProducto(appPool, {
+  const { id } = await crearProducto(appPool, { idUsuario: randomUUID(),
     sedeId,
     nombre: '1 pollo',
     precio: 7100,
@@ -269,7 +316,7 @@ test('listar productos de otra sede no devuelve nada', async () => {
   const sedeId = randomUUID();
   const otraSede = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
-  await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
 
   const productos = await listarProductos(appPool, { sedeId: otraSede });
 
@@ -279,8 +326,8 @@ test('listar productos de otra sede no devuelve nada', async () => {
 test('buscar por nombre filtra la lista sin importar mayúsculas', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
-  await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
-  await crearProducto(appPool, { sedeId, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
+  await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
 
   const productos = await listarProductos(appPool, { sedeId, buscar: 'POLLO' });
 
@@ -291,8 +338,8 @@ test('buscar por nombre filtra la lista sin importar mayúsculas', async () => {
 test('listar sin filtro trae todos los productos de la sede, ordenados por nombre', async () => {
   const sedeId = randomUUID();
   const idCategoria = await crearCategoriaDePrueba(sedeId);
-  await crearProducto(appPool, { sedeId, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
-  await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: 'Gaseosa 1L', precio: 1000, idCategoria });
+  await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
 
   const productos = await listarProductos(appPool, { sedeId });
 

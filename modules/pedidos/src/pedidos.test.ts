@@ -135,6 +135,15 @@ test('agregar un ítem copia el nombre y el precio del producto en ese momento',
   assert.equal(pedido?.items[0]?.precio, 7100);
 });
 
+test('una cantidad de cero se rechaza con un error de dominio, no un 500 crudo', async () => {
+  const sedeId = randomUUID();
+  const idUsuario = randomUUID();
+  const idProducto = await sembrarProducto(sedeId, '1 pollo', 7100);
+  const { id: idPedido } = await crearPedido(appPool, { sedeId, canal: 'salon', idUsuario, claveIdempotencia: randomUUID() });
+
+  await assert.rejects(() => agregarItem(appPool, { sedeId, pedidoId: idPedido, idProducto, cantidad: 0 }), PedidoInvalidoError);
+});
+
 test('cambiar el precio en la carta después de crear el pedido no altera las líneas ya copiadas', async () => {
   const sedeId = randomUUID();
   const idUsuario = randomUUID();

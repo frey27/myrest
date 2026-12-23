@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { withSede } from '@myrest/db';
 import { appendToOutbox } from '@myrest/outbox';
-import { productoCreado, productoActualizado } from './eventos.js';
+import { productoCreado, contenidoProductoCreado, productoActualizado, contenidoProductoActualizado } from './eventos.js';
 
 export class ProductoInvalidoError extends Error {}
 
@@ -32,6 +32,7 @@ export interface DatosNuevoComponente {
 
 export interface DatosNuevoProducto {
   sedeId: string;
+  idUsuario: string;
   nombre: string;
   descripcionCorta?: string;
   precio: number;
@@ -86,6 +87,10 @@ function validarOferta(enOferta: boolean | undefined, descuento: Descuento | und
  */
 function esViolacionDeClaveForanea(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === '23503';
+}
+
+function esViolacionDeCheck(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === '23514';
 }
 
 /** Siguiente código de producto de la sede: atómico, sin condición de carrera. */
@@ -169,15 +174,15 @@ export async function crearProducto(pool: Pool, datos: DatosNuevoProducto): Prom
         ocurrido_en: new Date().toISOString(),
         id_entidad: id,
         id_correlacion: randomUUID(),
-        actor: 'sistema-carta',
-        contenido: {
+        actor: datos.idUsuario,
+        contenido: contenidoProductoCreado.parse({
           id_producto: id,
           nombre: datos.nombre,
           id_categoria: datos.idCategoria,
           precio: datos.precio,
           afecta_igv: afectaIgv,
           activo: true,
-        },
+        }),
       });
 
       return codigo;
@@ -185,6 +190,9 @@ export async function crearProducto(pool: Pool, datos: DatosNuevoProducto): Prom
   } catch (error) {
     if (esViolacionDeClaveForanea(error)) {
       throw new ProductoInvalidoError('la categoría, el acompañamiento o el componente no existe en esta sede');
+    }
+    if (esViolacionDeCheck(error)) {
+      throw new ProductoInvalidoError('el precio debe ser mayor o igual a cero');
     }
     throw error;
   }
@@ -197,6 +205,7 @@ export async function actualizarProducto(
   pool: Pool,
   datos: {
     sedeId: string;
+    idUsuario: string;
     id: string;
     nombre?: string;
     precio?: number;
@@ -269,6 +278,9 @@ export async function actualizarProducto(
       if (datos.precio !== undefined && datos.precio !== actual.precio) {
         contenido.precio_anterior = actual.precio;
       }
+      if (datos.afectaIgv !== undefined && datos.afectaIgv !== actual.afecta_igv) {
+        contenido.afecta_igv_anterior = actual.afecta_igv;
+      }
 
       await appendToOutbox(client, {
         id_evento: randomUUID(),
@@ -278,13 +290,16 @@ export async function actualizarProducto(
         ocurrido_en: new Date().toISOString(),
         id_entidad: datos.id,
         id_correlacion: randomUUID(),
-        actor: 'sistema-carta',
-        contenido,
+        actor: datos.idUsuario,
+        contenido: contenidoProductoActualizado.parse(contenido),
       });
     });
   } catch (error) {
     if (esViolacionDeClaveForanea(error)) {
       throw new ProductoInvalidoError('la categoría no existe en esta sede');
+    }
+    if (esViolacionDeCheck(error)) {
+      throw new ProductoInvalidoError('el precio debe ser mayor o igual a cero');
     }
     throw error;
   }

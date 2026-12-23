@@ -42,7 +42,7 @@ after(async () => {
 
 async function crearProductoDePrueba(sedeId: string): Promise<string> {
   const { id: idCategoria } = await crearCategoria(appPool, { sedeId, nombre: 'Pollo a la brasa' });
-  const { id } = await crearProducto(appPool, { sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
+  const { id } = await crearProducto(appPool, { idUsuario: randomUUID(), sedeId, nombre: '1 pollo', precio: 7100, idCategoria });
   return id;
 }
 
@@ -100,19 +100,21 @@ test('se publican producto.agotado y producto.repuesto con el responsable y la h
   await marcarAgotado(appPool, { sedeId, id, marcadoPor, horaReposicion: hasta });
   await reponerProducto(appPool, { sedeId, id, marcadoPor });
 
-  const { rows: agotadoRows } = await workerPool.query<{ contenido: { marcado_por: string; hasta?: string } }>(
-    "SELECT contenido FROM outbox_eventos WHERE tipo = 'producto.agotado' AND id_entidad = $1",
+  const { rows: agotadoRows } = await workerPool.query<{ actor: string; contenido: { marcado_por: string; hasta?: string } }>(
+    "SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'producto.agotado' AND id_entidad = $1",
     [id],
   );
   assert.equal(agotadoRows.length, 1);
+  assert.equal(agotadoRows[0]?.actor, marcadoPor); // el responsable real, no un valor genérico
   assert.equal(agotadoRows[0]?.contenido.marcado_por, marcadoPor);
   assert.equal(agotadoRows[0]?.contenido.hasta, hasta);
 
-  const { rows: repuestoRows } = await workerPool.query<{ contenido: { marcado_por: string } }>(
-    "SELECT contenido FROM outbox_eventos WHERE tipo = 'producto.repuesto' AND id_entidad = $1",
+  const { rows: repuestoRows } = await workerPool.query<{ actor: string; contenido: { marcado_por: string } }>(
+    "SELECT actor, contenido FROM outbox_eventos WHERE tipo = 'producto.repuesto' AND id_entidad = $1",
     [id],
   );
   assert.equal(repuestoRows.length, 1);
+  assert.equal(repuestoRows[0]?.actor, marcadoPor);
   assert.equal(repuestoRows[0]?.contenido.marcado_por, marcadoPor);
 });
 
@@ -120,7 +122,7 @@ test('marcar agotado no afecta a un producto oculto (agotado y oculto son estado
   const sedeId = randomUUID();
   const id = await crearProductoDePrueba(sedeId);
   const marcadoPor = randomUUID();
-  await actualizarProducto(appPool, { sedeId, id, estado: 'oculto' });
+  await actualizarProducto(appPool, { idUsuario: randomUUID(), sedeId, id, estado: 'oculto' });
 
   await marcarAgotado(appPool, { sedeId, id, marcadoPor });
 
@@ -135,7 +137,7 @@ test('reactivar un producto agotado exige reponerProducto, no actualizarProducto
   await marcarAgotado(appPool, { sedeId, id, marcadoPor });
 
   await assert.rejects(
-    () => actualizarProducto(appPool, { sedeId, id, estado: 'activo' }),
+    () => actualizarProducto(appPool, { idUsuario: randomUUID(), sedeId, id, estado: 'activo' }),
     ProductoInvalidoError,
   );
 
