@@ -8,7 +8,17 @@ import { createPool, runMigrations, ensurePostgres, type EphemeralPostgres } fro
 import { crearEstacion } from './estaciones.js';
 import { definirRuta } from './ruteo.js';
 import { aplicarProductoCreadoOActualizado } from './espejoProductos.js';
-import { aplicarPedidoConfirmado, listarItemsDeEstacion, tomarItem, marcarListo, devolverItem, ItemCocinaSinRutaError, ItemCocinaInvalidoError } from './items.js';
+import {
+  aplicarPedidoConfirmado,
+  listarItemsDeEstacion,
+  tomarItem,
+  marcarListo,
+  devolverItem,
+  aplicarPedidoModificado,
+  aplicarPedidoCancelado,
+  ItemCocinaSinRutaError,
+  ItemCocinaInvalidoError,
+} from './items.js';
 import { crearMotivoIncidencia } from './motivos.js';
 
 const PGDATABASE = process.env.PGDATABASE ?? 'myrest_test';
@@ -179,10 +189,13 @@ test('una línea sin ninguna estación resuelta (ni regla ni por defecto) lanza,
   );
 });
 
-async function crearPedidoConfirmadoDePrueba(sedeId: string): Promise<{ idEstacion: string; idItem: string }> {
+async function crearPedidoConfirmadoDePrueba(
+  sedeId: string,
+): Promise<{ idEstacion: string; idItem: string; idPedido: string; idProducto: string }> {
   const idUsuario = randomUUID();
   const idCategoria = randomUUID();
   const idPollo = randomUUID();
+  const idPedido = randomUUID();
   const { id: idEstacion } = await crearEstacion(appPool, { sedeId, nombre: 'Horno' });
   await definirRuta(appPool, { sedeId, idUsuario, idEstacion, idProducto: idPollo });
   await aplicarProductoCreadoOActualizado(workerPool, {
@@ -193,10 +206,10 @@ async function crearPedidoConfirmadoDePrueba(sedeId: string): Promise<{ idEstaci
   await aplicarPedidoConfirmado(workerPool, {
     id_evento: randomUUID(),
     id_local: sedeId,
-    contenido: { id_pedido: randomUUID(), canal: 'salon', items: [{ id_producto: idPollo, cantidad: 1 }] },
+    contenido: { id_pedido: idPedido, canal: 'salon', items: [{ id_producto: idPollo, cantidad: 1 }] },
   });
   const [item] = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
-  return { idEstacion, idItem: item!.id };
+  return { idEstacion, idItem: item!.id, idPedido, idProducto: idPollo };
 }
 
 test('tomar un ítem lo pasa a "en preparación", registra quién y cuándo, y publica item_cocina.en_preparacion', async () => {
@@ -297,4 +310,71 @@ test('devolver un ítem con un motivo que no existe en la sede se rechaza', asyn
     () => devolverItem(appPool, { sedeId, idItem, idMotivo: randomUUID(), idUsuario: randomUUID() }),
     ItemCocinaInvalidoError,
   );
+});
+
+test('pedido.modificado "agregado" crea un ítem nuevo, resolviendo su estación con la tabla de ruteo', async () => {
+  const sedeId = randomUUID();
+  const idUsuario = randomUUID();
+  const idGaseosa = randomUUID();
+  const idCategoria = randomUUID();
+  const { idEstacion, idPedido } = await crearPedidoConfirmadoDePrueba(sedeId);
+  await definirRuta(appPool, { sedeId, idUsuario, idEstacion, idProducto: idGaseosa });
+  await aplicarProductoCreadoOActualizado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_producto: idGaseosa, nombre: 'Gaseosa 1L', id_categoria: idCategoria },
+  });
+
+  await aplicarPedidoModificado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_pedido: idPedido, canal: 'salon', cambios: [{ tipo: 'agregado', id_producto: idGaseosa, cantidad: 2 }] },
+  });
+
+  const items = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
+  const nuevo = items.find((i) => i.idProducto === idGaseosa);
+  assert.equal(nuevo?.cantidad, 2);
+  assert.equal(nuevo?.estado, 'nuevo');
+});
+
+test('pedido.modificado "quitado" retira el ítem sin borrarlo, aunque ya esté "listo"', async () => {
+  const sedeId = randomUUID();
+  const idCocinero = randomUUID();
+  const { idEstacion, idItem, idPedido, idProducto } = await crearPedidoConfirmadoDePrueba(sedeId);
+  await tomarItem(appPool, { sedeId, idItem, idUsuario: idCocinero });
+  await marcarListo(appPool, { sedeId, idItem, idUsuario: idCocinero });
+
+  await aplicarPedidoModificado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_pedido: idPedido, canal: 'salon', cambios: [{ tipo: 'quitado', id_producto: idProducto }] },
+  });
+
+  const [item] = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
+  assert.equal(item?.estado, 'retirado'); // no desaparece, ni vuelve a "nuevo"
+});
+
+test('pedido.modificado "cantidad_cambiada" actualiza la cantidad del ítem', async () => {
+  const sedeId = randomUUID();
+  const { idEstacion, idPedido, idProducto } = await crearPedidoConfirmadoDePrueba(sedeId);
+
+  await aplicarPedidoModificado(workerPool, {
+    id_evento: randomUUID(),
+    id_local: sedeId,
+    contenido: { id_pedido: idPedido, canal: 'salon', cambios: [{ tipo: 'cantidad_cambiada', id_producto: idProducto, cantidad: 3 }] },
+  });
+
+  const [item] = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
+  assert.equal(item?.cantidad, 3);
+});
+
+test('pedido.cancelado retira todos los ítems del pedido, sin sonar de nuevo', async () => {
+  const sedeId = randomUUID();
+  const { idEstacion, idPedido } = await crearPedidoConfirmadoDePrueba(sedeId);
+
+  await aplicarPedidoCancelado(workerPool, { id_evento: randomUUID(), id_local: sedeId, contenido: { id_pedido: idPedido } });
+
+  const items = await listarItemsDeEstacion(appPool, { sedeId, idEstacion });
+  assert.ok(items.every((i) => i.estado === 'retirado'));
+  assert.ok(items.length > 0);
 });

@@ -353,9 +353,10 @@ export async function modificarPedido(
   }
 
   return withSede(pool, datos.sedeId, async (client) => {
-    const { rows: pedidoRows } = await client.query<{ estado: string }>('SELECT estado FROM pedidos WHERE id = $1 FOR UPDATE', [
-      datos.pedidoId,
-    ]);
+    const { rows: pedidoRows } = await client.query<{ estado: string; canal: string }>(
+      'SELECT estado, canal FROM pedidos WHERE id = $1 FOR UPDATE',
+      [datos.pedidoId],
+    );
     const pedido = pedidoRows[0];
     if (!pedido) throw new PedidoInvalidoError('el pedido no existe en esta sede');
     if (pedido.estado !== 'enviado') {
@@ -438,6 +439,7 @@ export async function modificarPedido(
 
     const contenido = contenidoPedidoModificado.parse({
       id_pedido: datos.pedidoId,
+      canal: pedido.canal,
       cambios,
       total_nuevo: totalNuevo,
       autorizado_por: datos.autorizadoPor,

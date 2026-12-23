@@ -126,7 +126,7 @@ export default function PantallaDeEstacionPagina(): React.ReactElement | null {
                 borderRadius: 12,
                 padding: 20,
                 color: '#fff',
-                opacity: item.estado === 'listo' ? 0.5 : 1,
+                opacity: item.estado === 'listo' || item.estado === 'retirado' ? 0.5 : 1,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 10,

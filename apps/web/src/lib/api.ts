@@ -72,7 +72,7 @@ export interface ItemCocinaResumen {
   idPedido: string;
   nombre: string;
   cantidad: number;
-  estado: 'nuevo' | 'en_preparacion' | 'listo';
+  estado: 'nuevo' | 'en_preparacion' | 'listo' | 'retirado';
   creadoEn: string;
 }
 

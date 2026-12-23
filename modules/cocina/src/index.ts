@@ -44,8 +44,12 @@ export {
   tomarItem,
   marcarListo,
   devolverItem,
+  aplicarPedidoModificado,
+  aplicarPedidoCancelado,
   ItemCocinaSinRutaError,
   ItemCocinaInvalidoError,
   type EventoPedidoConfirmado,
+  type EventoPedidoModificado,
+  type EventoPedidoCancelado,
   type ItemCocina,
 } from './items.js';

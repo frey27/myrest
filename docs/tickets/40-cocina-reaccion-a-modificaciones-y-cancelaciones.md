@@ -9,12 +9,12 @@ Al recibir `pedido.modificado` o `pedido.cancelado`, los ítems de cocina corres
 - 36
 
 ## Estado
-ready-for-agent
+hecho
 
 ## Criterios de aceptación
-- [ ] `pedido.modificado` agrega/quita/cambia los ítems de cocina según los cambios, resolviendo la estación de cualquier línea nueva con la tabla de ruteo
-- [ ] `pedido.cancelado` retira todos los ítems del pedido sin sonar de nuevo
-- [ ] Un ítem ya "listo" al recibir una modificación/cancelación queda marcado como modificado/retirado, visible para la estación, no borrado en silencio
-- [ ] Pruebas escritas desde estos criterios
-- [ ] CI en verde
-- [ ] Nota de traspaso escrita
+- [x] `pedido.modificado` agrega/quita/cambia los ítems de cocina según los cambios, resolviendo la estación de cualquier línea nueva con la tabla de ruteo
+- [x] `pedido.cancelado` retira todos los ítems del pedido sin sonar de nuevo
+- [x] Un ítem ya "listo" al recibir una modificación/cancelación queda marcado como modificado/retirado, visible para la estación, no borrado en silencio
+- [x] Pruebas escritas desde estos criterios
+- [x] CI en verde
+- [x] Nota de traspaso escrita

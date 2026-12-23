@@ -79,6 +79,7 @@ const cambioPedidoModificado = z.object({
 
 export const contenidoPedidoModificado = z.object({
   id_pedido: z.string().uuid(),
+  canal: z.enum(['salon', 'llevar', 'delivery']),
   cambios: z.array(cambioPedidoModificado).min(1),
   total_nuevo: z.number().int().nonnegative(),
   autorizado_por: z.string().uuid().optional(),
@@ -93,6 +94,7 @@ export const pedidoModificado = defineEvent({
     ...basePayload,
     contenido: {
       id_pedido: '99999999-9999-4999-8999-999999999999',
+      canal: 'salon',
       cambios: [{ tipo: 'agregado', id_producto: '66666666-6666-4666-8666-666666666666', nombre: 'Gaseosa 1L', cantidad: 1, precio_unitario: 1000 }],
       total_nuevo: 8100,
       autorizado_por: '55555555-5555-4555-8555-555555555555',

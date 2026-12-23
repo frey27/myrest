@@ -157,7 +157,7 @@ export interface ItemCocina {
   nombre: string;
   cantidad: number;
   idEstacion: string;
-  estado: 'nuevo' | 'en_preparacion' | 'listo';
+  estado: 'nuevo' | 'en_preparacion' | 'listo' | 'retirado';
   creadoEn: string;
 }
 
@@ -171,7 +171,7 @@ export async function listarItemsDeEstacion(pool: Pool, datos: { sedeId: string;
       nombre: string;
       cantidad: number;
       id_estacion: string;
-      estado: 'nuevo' | 'en_preparacion' | 'listo';
+      estado: 'nuevo' | 'en_preparacion' | 'listo' | 'retirado';
       creado_en: Date;
     }>(
       `SELECT id, id_pedido, id_producto, nombre, cantidad, id_estacion, estado, creado_en
@@ -302,4 +302,77 @@ export async function devolverItem(pool: Pool, datos: { sedeId: string; idItem: 
       }),
     });
   });
+}
+
+export interface EventoPedidoModificado {
+  id_evento: string;
+  id_local: string;
+  contenido: {
+    id_pedido: string;
+    canal: 'salon' | 'llevar' | 'delivery';
+    cambios: { tipo: 'agregado' | 'quitado' | 'cantidad_cambiada'; id_producto: string; cantidad?: number }[];
+  };
+}
+
+/**
+ * Ticket 40: agrega/quita/cambia los ítems de cocina de un pedido ya
+ * enviado. Un ítem "quitado" no se borra (deja de sonar, pero queda
+ * visible como "retirado" para la estación, aun si ya estaba "listo").
+ * Las líneas "agregadas" se resuelven ANTES de abrir la transacción,
+ * mismo criterio que aplicarPedidoConfirmado.
+ */
+export async function aplicarPedidoModificado(pool: Pool, evento: EventoPedidoModificado): Promise<void> {
+  const itemsPorCrear: ItemPorCrear[] = [];
+  for (const cambio of evento.contenido.cambios) {
+    if (cambio.tipo === 'agregado') {
+      const resueltos = await resolverLinea(pool, {
+        sedeId: evento.id_local,
+        idProducto: cambio.id_producto,
+        cantidad: cambio.cantidad ?? 1,
+        canal: evento.contenido.canal,
+      });
+      itemsPorCrear.push(...resueltos);
+    }
+  }
+
+  await enTransaccion(pool, (client) =>
+    consumeOnce(client, 'cocina.pedido-modificado', evento.id_evento, async () => {
+      for (const item of itemsPorCrear) {
+        await crearItem(client, { sedeId: evento.id_local, idPedido: evento.contenido.id_pedido, ...item });
+      }
+
+      for (const cambio of evento.contenido.cambios) {
+        if (cambio.tipo === 'quitado') {
+          await client.query(
+            "UPDATE items_cocina SET estado = 'retirado' WHERE sede_id = $1 AND id_pedido = $2 AND id_producto = $3 AND estado != 'retirado'",
+            [evento.id_local, evento.contenido.id_pedido, cambio.id_producto],
+          );
+        }
+        if (cambio.tipo === 'cantidad_cambiada' && cambio.cantidad !== undefined) {
+          await client.query(
+            "UPDATE items_cocina SET cantidad = $1 WHERE sede_id = $2 AND id_pedido = $3 AND id_producto = $4 AND estado != 'retirado'",
+            [cambio.cantidad, evento.id_local, evento.contenido.id_pedido, cambio.id_producto],
+          );
+        }
+      }
+    }),
+  );
+}
+
+export interface EventoPedidoCancelado {
+  id_evento: string;
+  id_local: string;
+  contenido: { id_pedido: string };
+}
+
+/** Ticket 40: cancelar retira todos los ítems del pedido, sin que vuelvan a sonar. */
+export async function aplicarPedidoCancelado(pool: Pool, evento: EventoPedidoCancelado): Promise<void> {
+  await enTransaccion(pool, (client) =>
+    consumeOnce(client, 'cocina.pedido-cancelado', evento.id_evento, () =>
+      client.query("UPDATE items_cocina SET estado = 'retirado' WHERE sede_id = $1 AND id_pedido = $2 AND estado != 'retirado'", [
+        evento.id_local,
+        evento.contenido.id_pedido,
+      ]),
+    ),
+  );
 }

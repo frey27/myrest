@@ -243,6 +243,10 @@ Se lanzaron los 4 auditores (pruebas unitarias, contratos, seguridad/arquitectur
 - Ambigüedad real sin resolver: `docs/00-decisiones-que-prevalecen.md` pide PIN de encargado para "devoluciones", pero esa lista agrupa acciones financieras (anular comprobante, descuentos) y la épica E6-05 no menciona PIN — se implementó sin PIN. Si el dueño confirma que sí aplica aquí, es el mismo patrón del ticket 38 de agregar.
 - Fallo de aislamiento entre pruebas e2e del mismo archivo (no un bug de producción): dos pruebas comparten la misma estación sembrada y acumulan ítems "nuevo" de una a la otra (el ítem recién confirmado, y el que la prueba anterior dejó "devuelto"). Corregido con `.last()` en el locator, documentando el porqué.
 
+**Ticket 40 — Cocina reacciona a modificaciones y cancelaciones.** Nuevo estado `retirado` en `items_cocina` (migración 0004): una línea quitada o un pedido cancelado no borra el ítem, lo marca "retirado" (visible, dimmed en la pantalla, no vuelve a sonar). `aplicarPedidoModificado` (agregado/quitado/cantidad_cambiada) y `aplicarPedidoCancelado`.
+- `pedido.modificado` ahora lleva `canal` (antes no lo tenía) — hacía falta para resolver la estación de una línea agregada con las mismas reglas de ruteo que dependen del canal (ticket 35/36). Extensión aditiva, mismo criterio que la de `pedido.confirmado` en el ticket 36.
+- Ambigüedad del ticket 39 (PIN de "devoluciones") sigue abierta, sin cambios aquí: la reacción de este ticket es automática (consumidor de eventos), no una acción con botón propio.
+
 ## Pendientes conocidos que los revisores deberían mirar con atención
 - La regla de límites de módulo (ticket 02) todavía prohíbe cualquier cruce entre `apps/modules`, sin excepción por "llamadas directas permitidas por contrato" (Pedidos→Carta, etc., ya previstas en la arquitectura). Habrá que abrir excepciones explícitas cuando esos módulos se construyan.
 - "CI en verde" en varios tickets (01-03) se verificó solo en local hasta que existió el pipeline (ticket 04); a partir del ticket 04 cada ticket cierra con una corrida real confirmada en GitHub Actions.
