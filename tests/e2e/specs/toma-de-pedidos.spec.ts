@@ -58,3 +58,65 @@ test('sin conexión al enviar, reintenta solo al recuperarla, sin duplicar el pe
 
   expect(await contarEventos('pedido.creado')).toBe(creadosAntes + 1); // nunca +2: no se duplicó al reintentar
 });
+
+test('un pedido de llevar completo: de la pantalla hasta pedido.creado y pedido.confirmado', async ({ page }) => {
+  const creadosAntes = await contarEventos('pedido.creado');
+  const confirmadosAntes = await contarEventos('pedido.confirmado');
+
+  await page.goto('/pedidos/nuevo');
+  await page.getByRole('button', { name: 'llevar' }).click();
+  await page.getByRole('button', { name: /^1 pollo/ }).click();
+  await page.getByRole('button', { name: 'Enviar a cocina' }).click();
+
+  await expect(page.getByText('Pedido enviado a cocina')).toBeVisible();
+
+  expect(await contarEventos('pedido.creado')).toBe(creadosAntes + 1);
+  expect(await contarEventos('pedido.confirmado')).toBe(confirmadosAntes + 1);
+});
+
+test('un pedido de delivery completo, con dirección, zona y teléfono', async ({ page }) => {
+  const creadosAntes = await contarEventos('pedido.creado');
+  const confirmadosAntes = await contarEventos('pedido.confirmado');
+
+  await page.goto('/pedidos/nuevo');
+  await page.getByRole('button', { name: 'delivery' }).click();
+  await page.getByPlaceholder('Dirección').fill('Av. Siempre Viva 123');
+  await page.getByPlaceholder('Zona').fill('Centro');
+  await page.getByPlaceholder('Teléfono').fill('987654321');
+  await page.getByRole('button', { name: /^1 pollo/ }).click();
+  await page.getByRole('button', { name: 'Enviar a cocina' }).click();
+
+  await expect(page.getByText('Pedido enviado a cocina')).toBeVisible();
+
+  expect(await contarEventos('pedido.creado')).toBe(creadosAntes + 1);
+  expect(await contarEventos('pedido.confirmado')).toBe(confirmadosAntes + 1);
+});
+
+test('secuencia completa: crear, confirmar, editar y cancelar un pedido desde la pantalla', async ({ page }) => {
+  const creadosAntes = await contarEventos('pedido.creado');
+  const confirmadosAntes = await contarEventos('pedido.confirmado');
+  const modificadosAntes = await contarEventos('pedido.modificado');
+  const canceladosAntes = await contarEventos('pedido.cancelado');
+
+  await page.goto('/pedidos/nuevo');
+  await page.getByRole('button', { name: /^1 pollo/ }).click();
+  await page.getByRole('button', { name: 'Enviar a cocina' }).click();
+  await expect(page.getByText('S/ 71.00')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Editar pedido' }).click();
+  await page.getByRole('button', { name: /^Gaseosa/ }).click();
+  await page.getByPlaceholder('Id del usuario encargado').fill(semilla.idUsuario);
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('S/ 81.00')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Cancelar pedido' }).click();
+  await page.getByPlaceholder('Motivo de la cancelación').fill('el cliente se retractó');
+  await page.getByPlaceholder('Id del usuario encargado').fill(semilla.idUsuario);
+  await page.getByRole('button', { name: 'Confirmar cancelación' }).click();
+  await expect(page.getByText('Pedido cancelado')).toBeVisible();
+
+  expect(await contarEventos('pedido.creado')).toBe(creadosAntes + 1);
+  expect(await contarEventos('pedido.confirmado')).toBe(confirmadosAntes + 1);
+  expect(await contarEventos('pedido.modificado')).toBe(modificadosAntes + 1);
+  expect(await contarEventos('pedido.cancelado')).toBe(canceladosAntes + 1);
+});

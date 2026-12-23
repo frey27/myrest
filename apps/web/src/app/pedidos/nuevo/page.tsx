@@ -7,6 +7,8 @@ import {
   crearPedido,
   agregarItemAPedido,
   confirmarPedido,
+  modificarPedido,
+  cancelarPedido,
   ErrorDeRed,
   ApiError,
   type ProductoResumen,
@@ -41,6 +43,12 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
   const [estadoEnvio, setEstadoEnvio] = useState<EstadoEnvio>('armando');
   const [mensajeError, setMensajeError] = useState('');
   const [totalConfirmado, setTotalConfirmado] = useState<number | null>(null);
+  const [accion, setAccion] = useState<'ninguna' | 'editando' | 'cancelando'>('ninguna');
+  const [itemsNuevos, setItemsNuevos] = useState<ItemDeBorrador[]>([]);
+  const [autorizadoPor, setAutorizadoPor] = useState('');
+  const [motivoCancelacion, setMotivoCancelacion] = useState('');
+  const [mensajeAccion, setMensajeAccion] = useState('');
+  const [cancelado, setCancelado] = useState(false);
 
   const claveIdempotenciaRef = useRef(crypto.randomUUID());
   const pedidoIdRef = useRef<string | null>(null);
@@ -141,22 +149,179 @@ export default function TomaDePedidosPagina(): React.ReactElement | null {
     setZona('');
     setTelefono('');
     setTotalConfirmado(null);
+    setAccion('ninguna');
+    setItemsNuevos([]);
+    setAutorizadoPor('');
+    setMotivoCancelacion('');
+    setMensajeAccion('');
+    setCancelado(false);
     setEstadoEnvio('armando');
+  }
+
+  function agregarAlNuevoItem(producto: ProductoResumen): void {
+    setItemsNuevos((actuales) => {
+      const existente = actuales.find((i) => i.idProducto === producto.id);
+      if (existente) return actuales.map((i) => (i.idProducto === producto.id ? { ...i, cantidad: i.cantidad + 1 } : i));
+      return [...actuales, { idProducto: producto.id, nombre: producto.nombre, precio: producto.precio, cantidad: 1 }];
+    });
+  }
+
+  async function guardarEdicion(): Promise<void> {
+    if (!pedidoIdRef.current) return;
+    try {
+      const resultado = await modificarPedido(pedidoIdRef.current, {
+        autorizadoPor,
+        agregar: itemsNuevos.map((i) => ({ idProducto: i.idProducto, cantidad: i.cantidad })),
+      });
+      setTotalConfirmado(resultado.totalNuevo);
+      setItemsNuevos([]);
+      setAutorizadoPor('');
+      setAccion('ninguna');
+      setMensajeAccion('');
+    } catch (error) {
+      setMensajeAccion(error instanceof ApiError ? error.message : 'no se pudo editar el pedido');
+    }
+  }
+
+  async function confirmarCancelacion(): Promise<void> {
+    if (!pedidoIdRef.current) return;
+    try {
+      await cancelarPedido(pedidoIdRef.current, { motivo: motivoCancelacion, autorizadoPorEncargado: autorizadoPor || undefined });
+      setCancelado(true);
+    } catch (error) {
+      setMensajeAccion(error instanceof ApiError ? error.message : 'no se pudo cancelar el pedido');
+    }
   }
 
   if (!listo) return null;
 
-  if (estadoEnvio === 'enviado') {
+  if (estadoEnvio === 'enviado' && cancelado) {
     return (
       <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 24 }}>
-        <h1 style={{ fontSize: 32 }}>Pedido enviado a cocina</h1>
-        <p style={{ fontSize: 48, fontFamily: 'var(--fuente-titulos)', color: 'var(--color-acento)' }}>{formatearSoles(totalConfirmado ?? 0)}</p>
+        <h1 style={{ fontSize: 32 }}>Pedido cancelado</h1>
         <button
           onClick={empezarPedidoNuevo}
           style={{ background: 'var(--color-acento)', color: '#000', border: 'none', borderRadius: 12, padding: '16px 32px', fontSize: 18, minHeight: 56, cursor: 'pointer' }}
         >
           Nuevo pedido
         </button>
+      </main>
+    );
+  }
+
+  if (estadoEnvio === 'enviado') {
+    return (
+      <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 24, padding: 24 }}>
+        <h1 style={{ fontSize: 32 }}>Pedido enviado a cocina</h1>
+        <p style={{ fontSize: 48, fontFamily: 'var(--fuente-titulos)', color: 'var(--color-acento)' }}>{formatearSoles(totalConfirmado ?? 0)}</p>
+
+        {accion === 'ninguna' && (
+          <div style={{ display: 'flex', gap: 12 }}>
+            <button
+              onClick={() => setAccion('editando')}
+              style={{ border: '1px solid var(--color-texto-tenue)', background: 'none', color: 'var(--color-texto)', borderRadius: 10, padding: '14px 20px', minHeight: 48, cursor: 'pointer' }}
+            >
+              Editar pedido
+            </button>
+            <button
+              onClick={() => setAccion('cancelando')}
+              style={{ border: '1px solid #F87171', background: 'none', color: '#F87171', borderRadius: 10, padding: '14px 20px', minHeight: 48, cursor: 'pointer' }}
+            >
+              Cancelar pedido
+            </button>
+            <button
+              onClick={empezarPedidoNuevo}
+              style={{ background: 'var(--color-acento)', color: '#000', border: 'none', borderRadius: 12, padding: '14px 20px', fontSize: 16, minHeight: 48, cursor: 'pointer' }}
+            >
+              Nuevo pedido
+            </button>
+          </div>
+        )}
+
+        {accion === 'editando' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 480 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
+              {productos
+                .filter((p) => p.estado !== 'agotado')
+                .map((producto) => (
+                  <button
+                    key={producto.id}
+                    onClick={() => agregarAlNuevoItem(producto)}
+                    style={{ background: 'var(--color-superficie)', border: 'none', borderRadius: 10, padding: 12, minHeight: 56, color: 'var(--color-texto)', textAlign: 'left', cursor: 'pointer' }}
+                  >
+                    {producto.nombre}
+                  </button>
+                ))}
+            </div>
+            {itemsNuevos.length > 0 && (
+              <ul style={{ margin: 0, paddingLeft: 20 }}>
+                {itemsNuevos.map((item) => (
+                  <li key={item.idProducto}>
+                    {item.nombre} × {item.cantidad}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <input
+              type="text"
+              placeholder="Id del usuario encargado"
+              value={autorizadoPor}
+              onChange={(e) => setAutorizadoPor(e.target.value)}
+              style={{ padding: '14px 18px', fontSize: 16, borderRadius: 12, border: '1px solid var(--color-texto-tenue)', background: 'var(--color-superficie)', color: 'var(--color-texto)' }}
+            />
+            {mensajeAccion && <p style={{ color: '#F87171' }}>{mensajeAccion}</p>}
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button
+                disabled={itemsNuevos.length === 0 || !autorizadoPor}
+                onClick={() => void guardarEdicion()}
+                style={{ background: 'var(--color-acento)', color: '#000', border: 'none', borderRadius: 10, padding: '14px 20px', minHeight: 48, cursor: 'pointer' }}
+              >
+                Guardar cambios
+              </button>
+              <button
+                onClick={() => setAccion('ninguna')}
+                style={{ border: '1px solid var(--color-texto-tenue)', background: 'none', color: 'var(--color-texto)', borderRadius: 10, padding: '14px 20px', minHeight: 48, cursor: 'pointer' }}
+              >
+                Volver
+              </button>
+            </div>
+          </div>
+        )}
+
+        {accion === 'cancelando' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 400 }}>
+            <input
+              type="text"
+              placeholder="Motivo de la cancelación"
+              value={motivoCancelacion}
+              onChange={(e) => setMotivoCancelacion(e.target.value)}
+              style={{ padding: '14px 18px', fontSize: 16, borderRadius: 12, border: '1px solid var(--color-texto-tenue)', background: 'var(--color-superficie)', color: 'var(--color-texto)' }}
+            />
+            <input
+              type="text"
+              placeholder="Id del usuario encargado"
+              value={autorizadoPor}
+              onChange={(e) => setAutorizadoPor(e.target.value)}
+              style={{ padding: '14px 18px', fontSize: 16, borderRadius: 12, border: '1px solid var(--color-texto-tenue)', background: 'var(--color-superficie)', color: 'var(--color-texto)' }}
+            />
+            {mensajeAccion && <p style={{ color: '#F87171' }}>{mensajeAccion}</p>}
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button
+                disabled={!motivoCancelacion}
+                onClick={() => void confirmarCancelacion()}
+                style={{ background: '#F87171', color: '#000', border: 'none', borderRadius: 10, padding: '14px 20px', minHeight: 48, cursor: 'pointer' }}
+              >
+                Confirmar cancelación
+              </button>
+              <button
+                onClick={() => setAccion('ninguna')}
+                style={{ border: '1px solid var(--color-texto-tenue)', background: 'none', color: 'var(--color-texto)', borderRadius: 10, padding: '14px 20px', minHeight: 48, cursor: 'pointer' }}
+              >
+                Volver
+              </button>
+            </div>
+          </div>
+        )}
       </main>
     );
   }

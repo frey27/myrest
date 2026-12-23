@@ -3,7 +3,7 @@ import cors from '@fastify/cors';
 import type { Pool } from 'pg';
 import { perteneceASede, verificarPermiso, listarUsuariosActivos, SinPermisoError } from '@myrest/identidad';
 import { actualizarProducto, marcarAgotado, reponerProducto, listarProductos, ProductoInvalidoError } from '@myrest/carta';
-import { crearPedido, agregarItem, confirmarPedido, PedidoInvalidoError, ProductoAgotadoError } from '@myrest/pedidos';
+import { crearPedido, agregarItem, confirmarPedido, modificarPedido, cancelarPedido, PedidoInvalidoError, ProductoAgotadoError } from '@myrest/pedidos';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -31,11 +31,23 @@ function esUuidCanonico(valor: string): boolean {
 }
 
 /** 400/404/409 para un error de dominio conocido; `undefined` si no lo es (deja que Fastify lo trate como 500). */
+function esErrorDeValidacionZod(error: unknown): boolean {
+  return error instanceof Error && error.name === 'ZodError';
+}
+
 function codigoDeError(error: unknown): number | undefined {
   if (error instanceof SinPermisoError) return 403;
   if (error instanceof ProductoAgotadoError) return 409;
   if (error instanceof ProductoInvalidoError || error instanceof PedidoInvalidoError) return 400;
+  if (esErrorDeValidacionZod(error)) return 400;
   return undefined;
+}
+
+// Un ZodError trae el detalle de cada campo inválido en su propio mensaje
+// (nombres y formatos internos) — no es algo que el cliente deba ver.
+function mensajeDeError(error: unknown): string {
+  if (esErrorDeValidacionZod(error)) return 'datos inválidos';
+  return (error as Error).message;
 }
 
 export function crearServidorApi(pool: Pool): FastifyInstance {
@@ -123,7 +135,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
       } catch (error) {
         const codigo = codigoDeError(error);
         if (!codigo) throw error;
-        return reply.code(codigo).send({ error: (error as Error).message });
+        return reply.code(codigo).send({ error: mensajeDeError(error) });
       }
     },
   );
@@ -141,7 +153,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
     } catch (error) {
       const codigo = codigoDeError(error);
       if (!codigo) throw error;
-      return reply.code(codigo).send({ error: (error as Error).message });
+      return reply.code(codigo).send({ error: mensajeDeError(error) });
     }
   });
 
@@ -153,7 +165,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
     } catch (error) {
       const codigo = codigoDeError(error);
       if (!codigo) throw error;
-      return reply.code(codigo).send({ error: (error as Error).message });
+      return reply.code(codigo).send({ error: mensajeDeError(error) });
     }
   });
 
@@ -186,7 +198,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
     } catch (error) {
       const codigo = codigoDeError(error);
       if (!codigo) throw error;
-      return reply.code(codigo).send({ error: (error as Error).message });
+      return reply.code(codigo).send({ error: mensajeDeError(error) });
     }
   });
 
@@ -201,7 +213,7 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
       } catch (error) {
         const codigo = codigoDeError(error);
         if (!codigo) throw error;
-        return reply.code(codigo).send({ error: (error as Error).message });
+        return reply.code(codigo).send({ error: mensajeDeError(error) });
       }
     },
   );
@@ -230,7 +242,57 @@ export function crearServidorApi(pool: Pool): FastifyInstance {
       } catch (error) {
         const codigo = codigoDeError(error);
         if (!codigo) throw error;
-        return reply.code(codigo).send({ error: (error as Error).message });
+        return reply.code(codigo).send({ error: mensajeDeError(error) });
+      }
+    },
+  );
+
+  app.post<{
+    Params: { id: string };
+    Body: {
+      autorizadoPor: string;
+      agregar?: { idProducto: string; cantidad: number; nota?: string }[];
+      quitar?: string[];
+      cambiarCantidad?: { itemId: string; cantidad: number }[];
+    };
+  }>('/pedidos/:id/modificar', async (request, reply) => {
+    try {
+      await exigirPermiso(request, 'tomar_pedido');
+      const { autorizadoPor, agregar, quitar, cambiarCantidad } = request.body;
+      const resultado = await modificarPedido(pool, {
+        sedeId: request.sedeId,
+        pedidoId: request.params.id,
+        autorizadoPor,
+        agregar,
+        quitar,
+        cambiarCantidad,
+      });
+      return reply.code(200).send(resultado);
+    } catch (error) {
+      const codigo = codigoDeError(error);
+      if (!codigo) throw error;
+      return reply.code(codigo).send({ error: mensajeDeError(error) });
+    }
+  });
+
+  app.post<{ Params: { id: string }; Body: { motivo: string; autorizadoPorEncargado?: string } }>(
+    '/pedidos/:id/cancelar',
+    async (request, reply) => {
+      try {
+        await exigirPermiso(request, 'tomar_pedido');
+        const { motivo, autorizadoPorEncargado } = request.body;
+        await cancelarPedido(pool, {
+          sedeId: request.sedeId,
+          pedidoId: request.params.id,
+          motivo,
+          idUsuario: request.idUsuario,
+          autorizadoPorEncargado,
+        });
+        return reply.code(204).send();
+      } catch (error) {
+        const codigo = codigoDeError(error);
+        if (!codigo) throw error;
+        return reply.code(codigo).send({ error: mensajeDeError(error) });
       }
     },
   );

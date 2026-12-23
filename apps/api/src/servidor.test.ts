@@ -245,6 +245,106 @@ test('motivo "pagar" nunca se acepta desde el cliente HTTP al confirmar un pedid
   assert.equal(respuesta.statusCode, 400);
 });
 
+test('modificar un pedido confirmado por HTTP agrega un ítem y devuelve el nuevo total', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const idProducto = await sembrarProducto(sedeId, '1 pollo', 7100);
+  const idProducto2 = await sembrarProducto(sedeId, 'Gaseosa 1L', 1000);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const creado = await app.inject({ method: 'POST', url: '/pedidos', headers, payload: { canal: 'salon', claveIdempotencia: randomUUID() } });
+  const { id: idPedido } = creado.json();
+  await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/items`, headers, payload: { idProducto, cantidad: 1 } });
+  await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/confirmar`, headers, payload: { motivo: 'ordenar' } });
+
+  const respuesta = await app.inject({
+    method: 'POST',
+    url: `/pedidos/${idPedido}/modificar`,
+    headers,
+    payload: { autorizadoPor: randomUUID(), agregar: [{ idProducto: idProducto2, cantidad: 1 }] },
+  });
+
+  assert.equal(respuesta.statusCode, 200);
+  assert.equal(respuesta.json().totalNuevo, 8100);
+});
+
+test('modificar sin autorizadoPor se rechaza (400)', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const idProducto = await sembrarProducto(sedeId, '1 pollo', 7100);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const creado = await app.inject({ method: 'POST', url: '/pedidos', headers, payload: { canal: 'salon', claveIdempotencia: randomUUID() } });
+  const { id: idPedido } = creado.json();
+  await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/items`, headers, payload: { idProducto, cantidad: 1 } });
+  await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/confirmar`, headers, payload: { motivo: 'ordenar' } });
+
+  const respuesta = await app.inject({
+    method: 'POST',
+    url: `/pedidos/${idPedido}/modificar`,
+    headers,
+    payload: { autorizadoPor: '' },
+  });
+
+  assert.equal(respuesta.statusCode, 400);
+});
+
+test('modificar con un autorizadoPor que no es un UUID se rechaza (400), nunca un 500 crudo', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const idProducto = await sembrarProducto(sedeId, '1 pollo', 7100);
+  const idProducto2 = await sembrarProducto(sedeId, 'Gaseosa 1L', 1000);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const creado = await app.inject({ method: 'POST', url: '/pedidos', headers, payload: { canal: 'salon', claveIdempotencia: randomUUID() } });
+  const { id: idPedido } = creado.json();
+  await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/items`, headers, payload: { idProducto, cantidad: 1 } });
+  await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/confirmar`, headers, payload: { motivo: 'ordenar' } });
+
+  const respuesta = await app.inject({
+    method: 'POST',
+    url: `/pedidos/${idPedido}/modificar`,
+    headers,
+    payload: { autorizadoPor: 'no-es-un-uuid', agregar: [{ idProducto: idProducto2, cantidad: 1 }] },
+  });
+
+  assert.equal(respuesta.statusCode, 400);
+});
+
+test('cancelar un pedido confirmado por HTTP', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const idProducto = await sembrarProducto(sedeId, '1 pollo', 7100);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const creado = await app.inject({ method: 'POST', url: '/pedidos', headers, payload: { canal: 'salon', claveIdempotencia: randomUUID() } });
+  const { id: idPedido } = creado.json();
+  await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/items`, headers, payload: { idProducto, cantidad: 1 } });
+  await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/confirmar`, headers, payload: { motivo: 'ordenar' } });
+
+  const respuesta = await app.inject({
+    method: 'POST',
+    url: `/pedidos/${idPedido}/cancelar`,
+    headers,
+    payload: { motivo: 'el cliente se retractó', autorizadoPorEncargado: randomUUID() },
+  });
+
+  assert.equal(respuesta.statusCode, 204);
+});
+
+test('cancelar sin motivo se rechaza (400)', async () => {
+  const sedeId = await crearSede();
+  const idUsuario = await crearUsuarioActivo(sedeId);
+  const headers = { 'x-sede-id': sedeId, 'x-usuario-id': idUsuario };
+
+  const creado = await app.inject({ method: 'POST', url: '/pedidos', headers, payload: { canal: 'salon', claveIdempotencia: randomUUID() } });
+  const { id: idPedido } = creado.json();
+
+  const respuesta = await app.inject({ method: 'POST', url: `/pedidos/${idPedido}/cancelar`, headers, payload: { motivo: '' } });
+
+  assert.equal(respuesta.statusCode, 400);
+});
+
 test('editar el precio de un producto por HTTP', async () => {
   const sedeId = await crearSede();
   const idUsuario = await crearUsuarioActivo(sedeId);

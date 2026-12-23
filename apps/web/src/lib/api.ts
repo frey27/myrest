@@ -95,3 +95,15 @@ export async function confirmarPedido(pedidoId: string): Promise<{ subtotal: num
   const respuesta = await apiFetch(`/pedidos/${pedidoId}/confirmar`, { method: 'POST', body: JSON.stringify({ motivo: 'ordenar' }) });
   return respuesta.json();
 }
+
+export async function modificarPedido(
+  pedidoId: string,
+  datos: { autorizadoPor: string; agregar?: { idProducto: string; cantidad: number }[] },
+): Promise<{ totalNuevo: number }> {
+  const respuesta = await apiFetch(`/pedidos/${pedidoId}/modificar`, { method: 'POST', body: JSON.stringify(datos) });
+  return respuesta.json();
+}
+
+export async function cancelarPedido(pedidoId: string, datos: { motivo: string; autorizadoPorEncargado?: string }): Promise<void> {
+  await apiFetch(`/pedidos/${pedidoId}/cancelar`, { method: 'POST', body: JSON.stringify(datos) });
+}
